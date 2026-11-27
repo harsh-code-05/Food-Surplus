@@ -206,18 +206,48 @@ export function ProviderDashboardPage() {
     }
   }
 
-  async function handleConfirmCollection(listing: ListingResponse) {
+  async function handleConfirmCollection(event: FormEvent, listing: ListingResponse) {
+    event.preventDefault();
     if (completingRef.current) return;
+    const rawCode = (pickupCodes[listing.id] ?? '').trim().toUpperCase();
+    if (!rawCode) {
+      setVerifyFeedback((prev) => ({
+        ...prev,
+        [listing.id]: { kind: 'error', message: 'Enter the 6-character NGO pickup code.' },
+      }));
+      return;
+    }
+
     completingRef.current = true;
     setError(null);
     setActionBanner(null);
     setCompletingId(listing.id);
+    setVerifyFeedback((prev) => {
+      const next = { ...prev };
+      delete next[listing.id];
+      return next;
+    });
+
     try {
-      const updated = await api.completeProviderListing(listing.id);
-      setActionBanner(`Collection confirmed for "${updated.foodName}". Listing marked ${updated.status}.`);
+      const updated = await api.completeProviderListing(listing.id, { pickupCode: rawCode });
+      setPickupCodes((prev) => ({ ...prev, [listing.id]: '' }));
+      setActionBanner(`Collection verified and completed for "${updated.foodName}".`);
+      setVerifyFeedback((prev) => ({
+        ...prev,
+        [listing.id]: {
+          kind: 'success',
+          message: `Verified NGO handoff — ${updated.matchedNgo?.offerStatus ?? 'COLLECTED'}.`,
+        },
+      }));
       await fetchListings();
     } catch (err) {
-      setError(formatApiError(err, 'Unable to confirm collection for this listing.'));
+      setVerifyFeedback((prev) => ({
+        ...prev,
+        [listing.id]: {
+          kind: 'error',
+          message: formatApiError(err, 'Unable to verify NGO pickup code.'),
+        },
+      }));
     } finally {
       completingRef.current = false;
       setCompletingId(null);
@@ -669,7 +699,11 @@ export function ProviderDashboardPage() {
                             <Building2 size={14} strokeWidth={2.2} aria-hidden="true" />
                             <span>Matched NGO Handoff</span>
                           </span>
-                          <span className="status-pill status-approved">{listing.matchedNgo.offerStatus}</span>
+                          <span
+                            className={`status-pill ${listing.matchedNgo.offerStatus === 'COLLECTED' ? 'status-picked-up' : 'status-approved'}`}
+                          >
+                            {listing.matchedNgo.offerStatus}
+                          </span>
                         </div>
 
                         <div className="handoff-ticket-body">
@@ -697,18 +731,65 @@ export function ProviderDashboardPage() {
                               <Phone size={14} strokeWidth={2} className="handoff-line-icon" aria-hidden="true" />
                               <span className="tabular-nums">{listing.matchedNgo.contactPhone}</span>
                             </div>
+                            {listing.matchedNgo.collectedAt && (
+                              <div className="handoff-line">
+                                <CheckCircle2 size={14} strokeWidth={2} className="handoff-line-icon" aria-hidden="true" />
+                                <span className="tabular-nums">
+                                  <strong>Collected:</strong> {formatIstDateTime(listing.matchedNgo.collectedAt)}
+                                </span>
+                              </div>
+                            )}
                           </div>
 
                           {listing.status === 'OPEN' && (
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              disabled={completingId === listing.id}
-                              onClick={() => void handleConfirmCollection(listing)}
-                            >
-                              <CheckCircle2 size={15} strokeWidth={2.1} aria-hidden="true" />
-                              <span>{completingId === listing.id ? 'Confirming...' : 'Confirm Collection'}</span>
-                            </button>
+                            <div className="handoff-verify-section">
+                              <form
+                                className="verify-row"
+                                onSubmit={(e) => void handleConfirmCollection(e, listing)}
+                              >
+                                <label className="field-label" htmlFor={`verify-donate-code-${listing.id}`}>
+                                  <KeyRound
+                                    size={14}
+                                    strokeWidth={2}
+                                    style={{ verticalAlign: 'middle', marginRight: '6px' }}
+                                    aria-hidden="true"
+                                  />
+                                  Verify NGO pickup code:
+                                </label>
+                                <input
+                                  id={`verify-donate-code-${listing.id}`}
+                                  className="input verify-input"
+                                  type="text"
+                                  maxLength={12}
+                                  placeholder="A1B2C3"
+                                  value={pickupCodes[listing.id] ?? ''}
+                                  onChange={(e) =>
+                                    setPickupCodes((prev) => ({
+                                      ...prev,
+                                      [listing.id]: e.target.value.toUpperCase(),
+                                    }))
+                                  }
+                                />
+                                <button
+                                  type="submit"
+                                  className="btn btn-primary btn-sm"
+                                  disabled={completingId === listing.id}
+                                >
+                                  <CheckCircle2 size={15} strokeWidth={2.1} aria-hidden="true" />
+                                  <span>{completingId === listing.id ? 'Verifying...' : 'Verify & Hand Over'}</span>
+                                </button>
+                              </form>
+
+                              {feedback && (
+                                <div
+                                  className={`alert ${feedback.kind === 'success' ? 'alert-success' : 'alert-error'}`}
+                                  role={feedback.kind === 'error' ? 'alert' : 'status'}
+                                  style={{ marginTop: '12px' }}
+                                >
+                                  {feedback.message}
+                                </div>
+                              )}
+                            </div>
                           )}
                         </div>
                       </div>

@@ -373,6 +373,80 @@ class SellModeAndFallbackIntegrationTest {
                 .andExpect(content().json("[]"));
     }
 
+    @Test
+    void enforcesStrictRadiusIsolationBetweenKanpurAndLucknowListings() throws Exception {
+        var customer = createAndLoginUser(UserRole.CUSTOMER, "Kanpur Customer");
+        var kanpurKitchen = createAndLoginUser(UserRole.PROVIDER, "Kanpur Kitchen");
+        var lucknowKitchen = createAndLoginUser(UserRole.PROVIDER, "Lucknow Kitchen");
+
+        LocalDate futureDay = LocalDate.now(IST).plusDays(2);
+        Instant fixedNow = futureDay.atTime(10, 0).atZone(IST).toInstant();
+        when(clock.instant()).thenReturn(fixedNow);
+
+        OffsetDateTime start = futureDay.atTime(10, 0).atZone(IST).toOffsetDateTime();
+        OffsetDateTime sellUntil = futureDay.atTime(13, 0).atZone(IST).toOffsetDateTime();
+        OffsetDateTime end = futureDay.atTime(15, 0).atZone(IST).toOffsetDateTime();
+        OffsetDateTime safeTill = futureDay.atTime(16, 0).atZone(IST).toOffsetDateTime();
+
+        ListingResponse lucknowListing = createListing(lucknowKitchen.token(), new CreateListingRequest(
+                "Lucknow Biryani", 10, FoodType.NON_VEG, "Hazratganj, Lucknow",
+                26.8467, 80.9462, start, end, safeTill, ListingMode.SELL, 140, sellUntil));
+
+        ListingResponse kanpurListing = createListing(kanpurKitchen.token(), new CreateListingRequest(
+                "Kanpur Thali", 10, FoodType.VEG, "Swaroop Nagar, Kanpur",
+                26.4833, 80.3167, start, end, safeTill, ListingMode.SELL, 90, sellUntil));
+
+        double kanpurUserLat = 26.4499;
+        double kanpurUserLng = 80.3319;
+        double expectedKanpurDist = GeoDistance.haversineKm(kanpurUserLat, kanpurUserLng, 26.4833, 80.3167);
+        double expectedLucknowDist = GeoDistance.haversineKm(kanpurUserLat, kanpurUserLng, 26.8467, 80.9462);
+        assertTrue(expectedKanpurDist <= 15.0);
+        assertTrue(expectedLucknowDist > 70.0);
+
+        String nearbyJson = mockMvc.perform(get("/listings/nearby")
+                        .header("Authorization", "Bearer " + customer.token())
+                        .param("lat", String.valueOf(kanpurUserLat))
+                        .param("lng", String.valueOf(kanpurUserLng))
+                        .param("radiusKm", "15"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].listingId").value(kanpurListing.id()))
+                .andExpect(jsonPath("$[0].foodName").value("Kanpur Thali"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        NearbyListingResponse[] nearby = objectMapper.readValue(nearbyJson, NearbyListingResponse[].class);
+        assertEquals(expectedKanpurDist, nearby[0].distanceKm(), 0.0001);
+        assertTrue(nearby[0].distanceKm() <= 15.0);
+
+        // Tightening radius below the Kanpur kitchen distance (~4.0 km) excludes it as well.
+        mockMvc.perform(get("/listings/nearby")
+                        .param("lat", String.valueOf(kanpurUserLat))
+                        .param("lng", String.valueOf(kanpurUserLng))
+                        .param("radiusKm", "3"))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+
+        // Expanding to max allowed 50 km still excludes the ~75 km Lucknow listing.
+        mockMvc.perform(get("/listings/nearby")
+                        .param("latitude", String.valueOf(kanpurUserLat))
+                        .param("longitude", String.valueOf(kanpurUserLng))
+                        .param("radiusKm", "50"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].listingId").value(kanpurListing.id()));
+
+        // Conflicting alias coordinates must fail validation with 400 Bad Request.
+        mockMvc.perform(get("/listings/nearby")
+                        .param("lat", String.valueOf(kanpurUserLat))
+                        .param("latitude", "26.8467")
+                        .param("lng", String.valueOf(kanpurUserLng))
+                        .param("radiusKm", "15"))
+                .andExpect(status().isBadRequest());
+
+        assertTrue(lucknowListing.id() > 0);
+    }
+
     private void assertBadRequest(String token, CreateListingRequest request) throws Exception {
         mockMvc.perform(post("/listings")
                         .header("Authorization", "Bearer " + token)

@@ -164,7 +164,11 @@ class SecurityAndConcurrencyRegressionTest {
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/provider/listings/{listingId}/complete", sellListing.id())
-                        .header("Authorization", "Bearer " + providerB.token()))
+                        .header("Authorization", "Bearer " + providerB.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"pickupCode": "ABC234"}
+                                """))
                 .andExpect(status().isForbidden());
     }
 

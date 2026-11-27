@@ -2,7 +2,6 @@ package com.foodsurplus.listing;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -41,10 +40,11 @@ public class ListingRepository {
                    n.contact_phone AS matched_ngo_contact_phone,
                    o.status AS matched_offer_status,
                    o.agreed_pickup_start_at,
-                   o.agreed_pickup_end_at
+                   o.agreed_pickup_end_at,
+                   o.collected_at AS matched_offer_collected_at
             FROM listings l
             LEFT JOIN donation_offers o
-                   ON o.listing_id = l.id AND o.status = 'ACCEPTED'
+                   ON o.listing_id = l.id AND o.status IN ('ACCEPTED', 'COLLECTED')
             LEFT JOIN ngo_profiles n
                    ON n.user_id = o.ngo_id
             LEFT JOIN users u
@@ -121,38 +121,69 @@ public class ListingRepository {
                 .list();
     }
 
-    public List<OpenSellCandidate> findOpenSellListings(OffsetDateTime now) {
+    public List<NearbyListingResponse> findNearbyOpenSellListings(
+            OffsetDateTime now,
+            double lat,
+            double lng,
+            double radiusKm) {
         return jdbc.sql("""
-                SELECT l.id,
-                       u.display_name AS restaurant_name,
-                       l.food_name,
-                       l.food_type,
-                       l.discounted_price_inr,
-                       l.remaining_servings,
-                       l.pickup_latitude,
-                       l.pickup_longitude,
-                       l.pickup_start_at,
-                       l.pickup_end_at,
-                       l.sell_until
-                FROM listings l
-                JOIN users u ON u.id = l.provider_id
-                WHERE l.mode = 'SELL'
-                  AND l.status = 'OPEN'
-                  AND l.remaining_servings > 0
-                  AND l.sell_until > ?
-                  AND l.pickup_end_at > ?
-                ORDER BY l.id ASC
+                WITH nearby_candidates AS (
+                    SELECT l.id AS listing_id,
+                           u.display_name AS restaurant_name,
+                           l.food_name,
+                           l.food_type,
+                           l.discounted_price_inr,
+                           l.remaining_servings,
+                           l.pickup_start_at,
+                           l.pickup_end_at,
+                           l.sell_until,
+                           (
+                               CAST(6371.0 AS double precision) * acos(
+                                   least(
+                                       CAST(1.0 AS double precision),
+                                       greatest(
+                                           CAST(-1.0 AS double precision),
+                                           cos(radians(:lat)) * cos(radians(l.pickup_latitude))
+                                               * cos(radians(l.pickup_longitude) - radians(:lng))
+                                               + sin(radians(:lat)) * sin(radians(l.pickup_latitude))
+                                       )
+                                   )
+                               )
+                           ) AS distance_km
+                    FROM listings l
+                    JOIN users u ON u.id = l.provider_id
+                    WHERE l.mode = 'SELL'
+                      AND l.status = 'OPEN'
+                      AND l.remaining_servings > 0
+                      AND l.sell_until > :now
+                      AND l.pickup_end_at > :now
+                )
+                SELECT listing_id,
+                       restaurant_name,
+                       food_name,
+                       food_type,
+                       discounted_price_inr,
+                       remaining_servings,
+                       distance_km,
+                       pickup_start_at,
+                       pickup_end_at,
+                       sell_until
+                FROM nearby_candidates
+                WHERE distance_km <= :radiusKm
+                ORDER BY distance_km ASC, listing_id ASC
                 """)
-                .params(now, now)
-                .query((rs, rowNum) -> new OpenSellCandidate(
-                        rs.getLong("id"),
+                .param("lat", lat)
+                .param("lng", lng)
+                .param("now", now)
+                .param("radiusKm", radiusKm)
+                .query((rs, rowNum) -> new NearbyListingResponse(
+                        rs.getLong("listing_id"),
                         rs.getString("restaurant_name"),
                         rs.getString("food_name"),
                         FoodType.valueOf(rs.getString("food_type")),
                         rs.getInt("discounted_price_inr"),
                         rs.getInt("remaining_servings"),
-                        rs.getDouble("pickup_latitude"),
-                        rs.getDouble("pickup_longitude"),
+                        rs.getDouble("distance_km"),
                         rs.getObject("pickup_start_at", OffsetDateTime.class).toInstant(),
                         rs.getObject("pickup_end_at", OffsetDateTime.class).toInstant(),
                         rs.getObject("sell_until", OffsetDateTime.class).toInstant()))
@@ -233,6 +264,7 @@ public class ListingRepository {
         if (includeMatchedNgo) {
             Long matchedNgoId = rs.getObject("matched_ngo_id", Long.class);
             if (matchedNgoId != null) {
+                OffsetDateTime collectedAt = rs.getObject("matched_offer_collected_at", OffsetDateTime.class);
                 matchedNgo = new MatchedNgoSummary(
                         matchedNgoId,
                         rs.getString("matched_ngo_org_name"),
@@ -241,7 +273,8 @@ public class ListingRepository {
                         rs.getString("matched_ngo_contact_phone"),
                         OfferStatus.valueOf(rs.getString("matched_offer_status")),
                         rs.getObject("agreed_pickup_start_at", OffsetDateTime.class).toInstant(),
-                        rs.getObject("agreed_pickup_end_at", OffsetDateTime.class).toInstant());
+                        rs.getObject("agreed_pickup_end_at", OffsetDateTime.class).toInstant(),
+                        collectedAt == null ? null : collectedAt.toInstant());
             }
         }
         OffsetDateTime sellUntil = rs.getObject("sell_until", OffsetDateTime.class);
@@ -264,19 +297,5 @@ public class ListingRepository {
                 rs.getObject("remaining_servings", Integer.class),
                 sellUntil == null ? null : sellUntil.toInstant(),
                 matchedNgo);
-    }
-
-    public record OpenSellCandidate(
-            long listingId,
-            String restaurantName,
-            String foodName,
-            FoodType foodType,
-            int discountedPriceInr,
-            int remainingServings,
-            double pickupLatitude,
-            double pickupLongitude,
-            Instant pickupStartAt,
-            Instant pickupEndAt,
-            Instant sellUntil) {
     }
 }

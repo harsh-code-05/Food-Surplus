@@ -87,6 +87,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
+    cache: 'no-store',
     ...rest,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -187,9 +188,10 @@ export const api = {
     return request<ListingResponse[]>('/provider/listings');
   },
 
-  completeProviderListing(listingId: number): Promise<ListingResponse> {
+  completeProviderListing(listingId: number, payload: VerifyPickupRequest): Promise<ListingResponse> {
     return request<ListingResponse>(`/provider/listings/${listingId}/complete`, {
       method: 'POST',
+      body: payload,
     });
   },
 

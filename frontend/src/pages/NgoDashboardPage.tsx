@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, ApiClientError } from '../api/client';
+import { CopyCodeButton } from '../components/CopyCodeButton';
 import { DietBadge } from '../components/DietBadge';
 import { LocationPicker, type LocationValue } from '../components/LocationPicker';
 import {
@@ -56,6 +57,8 @@ function offerStatusClass(status: OfferStatus): string {
   switch (status) {
     case 'ACCEPTED':
       return 'status-pill status-approved';
+    case 'COLLECTED':
+      return 'status-pill status-picked-up';
     case 'PENDING':
       return 'status-pill status-pending';
     case 'DECLINED':
@@ -252,7 +255,7 @@ export function NgoDashboardPage() {
   }
 
   const activeOfferCount = offers.filter((offer) => offer.status === 'PENDING').length;
-  const claimedCount = offers.filter((offer) => offer.status === 'ACCEPTED').length;
+  const claimedCount = offers.filter((offer) => offer.status === 'ACCEPTED' || offer.status === 'COLLECTED').length;
   const verificationLabel = isLoadingProfile
     ? '—'
     : profile
@@ -651,7 +654,9 @@ export function NgoDashboardPage() {
                 {offers.map((offer) => {
                   const isPending = offer.status === 'PENDING';
                   const isAccepted = offer.status === 'ACCEPTED';
-                  const isMuted = offer.status === 'EXPIRED' || offer.status === 'DECLINED';
+                  const isCollected = offer.status === 'COLLECTED';
+                  const hasHandoffTicket = isAccepted || isCollected;
+                  const isMuted = offer.status === 'EXPIRED' || offer.status === 'DECLINED' || isCollected;
                   const countdown = isPending ? formatCountdown(offer.expiresAt, nowMs) : null;
 
                   return (
@@ -736,14 +741,16 @@ export function NgoDashboardPage() {
                         </>
                       )}
 
-                      {isAccepted && (
+                      {hasHandoffTicket && (
                         <div className="handoff-ticket">
                           <div className="handoff-ticket-head">
                             <span className="handoff-heading">
                               <ShieldCheck size={14} strokeWidth={2.2} aria-hidden="true" />
                               <span>Confirmed Pickup Ticket · Offer #{offer.offerId}</span>
                             </span>
-                            <span className="status-pill status-approved">LOCKED TO YOU</span>
+                            <span className={`status-pill ${isCollected ? 'status-picked-up' : 'status-approved'}`}>
+                              {isCollected ? 'COLLECTED' : 'LOCKED TO YOU'}
+                            </span>
                           </div>
 
                           <div className="handoff-ticket-body">
@@ -783,7 +790,30 @@ export function NgoDashboardPage() {
                                   )}
                                 </>
                               )}
+                              {offer.collectedAt && (
+                                <div className="handoff-line">
+                                  <Check size={15} strokeWidth={2} className="handoff-line-icon" aria-hidden="true" />
+                                  <span className="tabular-nums">
+                                    <strong>Collected:</strong> {formatIstDateTime(offer.collectedAt)}
+                                  </span>
+                                </div>
+                              )}
                             </div>
+
+                            {offer.pickupCode && (
+                              <div className="ngo-pickup-stub">
+                                <div className="pickup-code-box" style={{ width: '100%' }}>
+                                  <span className="pickup-code-label">Pickup Code</span>
+                                  <span className="pickup-code-value">{offer.pickupCode}</span>
+                                </div>
+                                <CopyCodeButton code={offer.pickupCode} compact />
+                                <p className="ngo-pickup-hint">
+                                  {isCollected
+                                    ? 'Verified at the kitchen counter and handed over.'
+                                    : 'Show this 6-character code at the kitchen counter to collect the donation.'}
+                                </p>
+                              </div>
+                            )}
                           </div>
                         </div>
                       )}

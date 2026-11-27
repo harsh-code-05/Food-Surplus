@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.foodsurplus.common.ApiException;
+import com.foodsurplus.order.VerifyPickupRequest;
 import com.foodsurplus.security.AuthenticatedUser;
 
 /**
@@ -37,10 +39,28 @@ public class ListingController {
 
     @GetMapping("/listings/nearby")
     public List<NearbyListingResponse> findNearbySellListings(
-            @RequestParam Double lat,
-            @RequestParam Double lng,
+            @RequestParam(required = false) Double lat,
+            @RequestParam(required = false) Double latitude,
+            @RequestParam(required = false) Double lng,
+            @RequestParam(required = false) Double longitude,
             @RequestParam(required = false) Double radiusKm) {
-        return listingService.findNearbySellListings(lat, lng, radiusKm);
+        double resolvedLat = resolveCoordinate("lat", lat, "latitude", latitude);
+        double resolvedLng = resolveCoordinate("lng", lng, "longitude", longitude);
+        return listingService.findNearbySellListings(resolvedLat, resolvedLng, radiusKm);
+    }
+
+    private static double resolveCoordinate(
+            String primaryName,
+            Double primary,
+            String aliasName,
+            Double alias) {
+        if (primary == null && alias == null) {
+            throw ApiException.badRequest("Missing required parameter '" + primaryName + "'");
+        }
+        if (primary != null && alias != null && Double.compare(primary, alias) != 0) {
+            throw ApiException.badRequest("Conflicting '" + primaryName + "' and '" + aliasName + "' parameters");
+        }
+        return primary != null ? primary : alias;
     }
 
     @GetMapping("/provider/listings")
@@ -51,7 +71,9 @@ public class ListingController {
     @PostMapping("/provider/listings/{listingId}/complete")
     public ListingResponse completeListing(
             @PathVariable Long listingId,
-            JwtAuthenticationToken authentication) {
-        return listingService.completeListing(listingId, AuthenticatedUser.extractUserId(authentication));
+            JwtAuthenticationToken authentication,
+            @Valid @RequestBody VerifyPickupRequest request) {
+        return listingService.completeListing(
+                listingId, AuthenticatedUser.extractUserId(authentication), request.pickupCode());
     }
 }

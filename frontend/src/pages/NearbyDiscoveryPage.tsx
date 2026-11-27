@@ -17,7 +17,13 @@ import { api, ApiClientError } from '../api/client';
 import { AreaSearchInput } from '../components/AreaSearchInput';
 import { CopyCodeButton } from '../components/CopyCodeButton';
 import { DietBadge } from '../components/DietBadge';
-import { getInitialLocation, saveLastLocation, type LocationSelection } from '../constants/locations';
+import {
+  CUSTOMER_LOCATION_STORAGE_KEY,
+  getInitialLocation,
+  isValidLocationCoords,
+  saveLastLocation,
+  type LocationSelection,
+} from '../constants/locations';
 import { useAuth } from '../context/AuthContext';
 import type { CustomerOrderResponse, NearbyListingResponse } from '../types/api';
 import {
@@ -44,7 +50,9 @@ function formatGeolocationError(geoErr: GeolocationPositionError): string {
 export function NearbyDiscoveryPage() {
   const { user } = useAuth();
 
-  const [selectedLocation, setSelectedLocation] = useState<LocationSelection>(() => getInitialLocation());
+  const [selectedLocation, setSelectedLocation] = useState<LocationSelection>(() =>
+    getInitialLocation(CUSTOMER_LOCATION_STORAGE_KEY),
+  );
   const [radiusKm, setRadiusKm] = useState<number>(15);
   const [isLocating, setIsLocating] = useState<boolean>(false);
   const locationRequestIdRef = useRef(0);
@@ -63,6 +71,17 @@ export function NearbyDiscoveryPage() {
 
   const fetchNearby = useCallback(async () => {
     const requestId = ++fetchNearbyRequestIdRef.current;
+    if (
+      !isValidLocationCoords(selectedLocation.latitude, selectedLocation.longitude) ||
+      !Number.isFinite(radiusKm) ||
+      radiusKm <= 0
+    ) {
+      setListings([]);
+      setIsLoading(false);
+      setError('Select a valid location and search radius.');
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
     try {
@@ -72,11 +91,14 @@ export function NearbyDiscoveryPage() {
         radiusKm,
       );
       if (fetchNearbyRequestIdRef.current !== requestId) return;
-      setListings(results);
+      const strictlyWithinRadius = results.filter(
+        (item) => Number.isFinite(item.distanceKm) && item.distanceKm <= radiusKm,
+      );
+      setListings(strictlyWithinRadius);
       setNowMs(Date.now());
       setQuantities((prev) => {
         const next: Record<number, number> = {};
-        for (const item of results) {
+        for (const item of strictlyWithinRadius) {
           const current = prev[item.listingId] ?? 1;
           next[item.listingId] = Math.min(Math.max(1, current), Math.max(1, item.remainingServings));
         }
@@ -84,6 +106,7 @@ export function NearbyDiscoveryPage() {
       });
     } catch (err) {
       if (fetchNearbyRequestIdRef.current === requestId) {
+        setListings([]);
         setError(err instanceof ApiClientError ? err.message : 'Unable to load nearby listings.');
       }
     } finally {
@@ -113,7 +136,7 @@ export function NearbyDiscoveryPage() {
       longitude: Number(place.longitude.toFixed(5)),
       label: place.shortLabel,
     };
-    saveLastLocation(nextLoc);
+    saveLastLocation(nextLoc, CUSTOMER_LOCATION_STORAGE_KEY);
     setSelectedLocation(nextLoc);
   }
 
@@ -138,7 +161,7 @@ export function NearbyDiscoveryPage() {
           longitude: lng,
           label: 'Current GPS location',
         };
-        saveLastLocation(initialGpsLoc);
+        saveLastLocation(initialGpsLoc, CUSTOMER_LOCATION_STORAGE_KEY);
         setSelectedLocation(initialGpsLoc);
 
         void reverseGeocodeNominatim(lat, lng).then((resolvedLabel) => {
@@ -148,7 +171,7 @@ export function NearbyDiscoveryPage() {
             longitude: lng,
             label: resolvedLabel,
           };
-          saveLastLocation(resolvedLoc);
+          saveLastLocation(resolvedLoc, CUSTOMER_LOCATION_STORAGE_KEY);
           setSelectedLocation(resolvedLoc);
         });
       },
@@ -362,7 +385,7 @@ export function NearbyDiscoveryPage() {
                   <div className="listing-strip-right">
                     <span className="distance-pill">
                       <MapPin size={11} strokeWidth={2.2} aria-hidden="true" />
-                      <span>{listing.distanceKm.toFixed(1)} km</span>
+                      <span>{listing.distanceKm.toFixed(1)} km away</span>
                     </span>
                     <DietBadge foodType={listing.foodType} />
                   </div>

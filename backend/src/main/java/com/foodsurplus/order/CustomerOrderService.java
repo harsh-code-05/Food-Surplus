@@ -1,6 +1,5 @@
 package com.foodsurplus.order;
 
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -11,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.foodsurplus.common.ApiException;
+import com.foodsurplus.common.PickupCodeGenerator;
 import com.foodsurplus.listing.ListingMode;
 import com.foodsurplus.listing.ListingRepository;
 import com.foodsurplus.listing.ListingResponse;
@@ -22,10 +22,7 @@ import com.foodsurplus.listing.ListingStatus;
 @Service
 public class CustomerOrderService {
 
-    private static final String PICKUP_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-    private static final int PICKUP_CODE_LENGTH = 6;
     private static final int MAX_CODE_GENERATION_ATTEMPTS = 5;
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final CustomerOrderRepository orderRepository;
     private final ListingRepository listingRepository;
@@ -125,7 +122,7 @@ public class CustomerOrderService {
             int totalPriceInr,
             OffsetDateTime createdAt) {
         for (int attempt = 0; attempt < MAX_CODE_GENERATION_ATTEMPTS; attempt++) {
-            String pickupCode = generatePickupCode();
+            String pickupCode = PickupCodeGenerator.generate();
             var inserted = orderRepository.insertReservedIfCodeFree(
                     listingId, customerId, servings, totalPriceInr, pickupCode, createdAt);
             if (inserted.isPresent()) {
@@ -133,13 +130,5 @@ public class CustomerOrderService {
             }
         }
         throw new IllegalStateException("Failed to allocate unique pickup code for listing " + listingId);
-    }
-
-    private static String generatePickupCode() {
-        StringBuilder code = new StringBuilder(PICKUP_CODE_LENGTH);
-        for (int i = 0; i < PICKUP_CODE_LENGTH; i++) {
-            code.append(PICKUP_CODE_ALPHABET.charAt(SECURE_RANDOM.nextInt(PICKUP_CODE_ALPHABET.length())));
-        }
-        return code.toString();
     }
 }

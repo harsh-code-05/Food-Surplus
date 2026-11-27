@@ -1607,6 +1607,32 @@
   text-transform: uppercase;
 }
 
+.ngo-pickup-stub {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px dashed var(--color-accent-border);
+  border-radius: var(--radius-md);
+  min-width: 210px;
+  max-width: 260px;
+  text-align: center;
+}
+
+.ngo-pickup-hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.handoff-verify-section {
+  width: 100%;
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--color-accent-border);
+}
+
 /* NGO Banner & Prominent Countdown */
 .profile-banner {
   padding: var(--space-5);

@@ -10,5 +10,6 @@ public record DonationOfferRecord(
         Long listingId,
         Long ngoId,
         OfferStatus status,
-        Instant expiresAt) {
+        Instant expiresAt,
+        String pickupCode) {
 }

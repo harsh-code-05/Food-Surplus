@@ -5,7 +5,8 @@ import java.time.Instant;
 import com.foodsurplus.offer.OfferStatus;
 
 /**
- * Handoff details of the NGO whose offer was ACCEPTED for a listing.
+ * Handoff details of the NGO whose offer was ACCEPTED or COLLECTED for a listing.
+ * Never includes {@code pickupCode} so providers must verify it with the NGO at counter pickup.
  */
 public record MatchedNgoSummary(
         Long ngoId,
@@ -15,5 +16,6 @@ public record MatchedNgoSummary(
         String contactPhone,
         OfferStatus offerStatus,
         Instant agreedPickupStartAt,
-        Instant agreedPickupEndAt) {
+        Instant agreedPickupEndAt,
+        Instant collectedAt) {
 }

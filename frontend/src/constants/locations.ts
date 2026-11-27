@@ -4,6 +4,7 @@ export interface LocationSelection {
   label: string;
 }
 
+export const CUSTOMER_LOCATION_STORAGE_KEY = 'food_surplus_customer_location';
 const LAST_LOCATION_STORAGE_KEY = 'food_surplus_last_location';
 
 export const DEFAULT_INDIA_LOCATION: LocationSelection = {
@@ -36,9 +37,9 @@ export function isDefaultIndiaLocation(loc: Pick<LocationSelection, 'latitude' |
   );
 }
 
-export function getInitialLocation(): LocationSelection {
+export function getInitialLocation(storageKey: string = LAST_LOCATION_STORAGE_KEY): LocationSelection {
   try {
-    const raw = localStorage.getItem(LAST_LOCATION_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return DEFAULT_INDIA_LOCATION;
     const parsed = JSON.parse(raw) as Partial<LocationSelection>;
     if (
@@ -58,12 +59,15 @@ export function getInitialLocation(): LocationSelection {
   return DEFAULT_INDIA_LOCATION;
 }
 
-export function saveLastLocation(loc: LocationSelection): void {
+export function saveLastLocation(
+  loc: LocationSelection,
+  storageKey: string = LAST_LOCATION_STORAGE_KEY,
+): void {
   if (!isValidLocationCoords(loc.latitude, loc.longitude)) {
     return;
   }
   try {
-    localStorage.setItem(LAST_LOCATION_STORAGE_KEY, JSON.stringify(loc));
+    localStorage.setItem(storageKey, JSON.stringify(loc));
   } catch {
     // Ignore storage write failures in restricted environments.
   }

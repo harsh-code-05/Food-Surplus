@@ -27,6 +27,8 @@ public class DonationOfferRepository {
                    o.offer_deadline_at,
                    o.agreed_pickup_start_at,
                    o.agreed_pickup_end_at,
+                   o.pickup_code,
+                   o.collected_at,
                    l.food_name,
                    l.food_type,
                    l.servings,
@@ -68,18 +70,6 @@ public class DonationOfferRepository {
                 .single();
     }
 
-    public boolean hasAcceptedOfferForListing(long listingId) {
-        return jdbc.sql("""
-                SELECT EXISTS (
-                    SELECT 1 FROM donation_offers
-                    WHERE listing_id = ? AND status = 'ACCEPTED'
-                )
-                """)
-                .param(listingId)
-                .query(Boolean.class)
-                .single();
-    }
-
     public Optional<Long> findListingIdByOfferId(long offerId) {
         return jdbc.sql("SELECT listing_id FROM donation_offers WHERE id = ?")
                 .param(offerId)
@@ -89,7 +79,7 @@ public class DonationOfferRepository {
 
     public Optional<DonationOfferRecord> findById(long offerId) {
         return jdbc.sql("""
-                SELECT id, listing_id, ngo_id, status, offer_deadline_at
+                SELECT id, listing_id, ngo_id, status, offer_deadline_at, pickup_code
                 FROM donation_offers
                 WHERE id = ?
                 """)
@@ -98,11 +88,28 @@ public class DonationOfferRepository {
                 .optional();
     }
 
+    /**
+     * Acquires a PostgreSQL row-level {@code FOR UPDATE} lock on the most recent offer for {@code listingId}.
+     */
+    public Optional<DonationOfferRecord> findLatestOfferForListingForUpdate(long listingId) {
+        return jdbc.sql("""
+                SELECT id, listing_id, ngo_id, status, offer_deadline_at, pickup_code
+                FROM donation_offers
+                WHERE listing_id = ?
+                ORDER BY id DESC
+                LIMIT 1
+                FOR UPDATE
+                """)
+                .param(listingId)
+                .query(OFFER_ROW_MAPPER)
+                .optional();
+    }
+
     public DonationOfferRecord insertPendingOffer(long listingId, long ngoId, OffsetDateTime offerDeadlineAt) {
         return jdbc.sql("""
                 INSERT INTO donation_offers (listing_id, ngo_id, status, offer_deadline_at)
                 VALUES (?, ?, 'PENDING', ?)
-                RETURNING id, listing_id, ngo_id, status, offer_deadline_at
+                RETURNING id, listing_id, ngo_id, status, offer_deadline_at, pickup_code
                 """)
                 .params(listingId, ngoId, offerDeadlineAt)
                 .query(OFFER_ROW_MAPPER)
@@ -113,16 +120,29 @@ public class DonationOfferRepository {
             long offerId,
             OffsetDateTime agreedPickupStartAt,
             OffsetDateTime agreedPickupEndAt,
-            OffsetDateTime respondedAt) {
+            OffsetDateTime respondedAt,
+            String pickupCode) {
         return jdbc.sql("""
                 UPDATE donation_offers
                 SET status = 'ACCEPTED',
                     agreed_pickup_start_at = ?,
                     agreed_pickup_end_at = ?,
-                    responded_at = ?
+                    responded_at = ?,
+                    pickup_code = ?
                 WHERE id = ? AND status = 'PENDING'
                 """)
-                .params(agreedPickupStartAt, agreedPickupEndAt, respondedAt, offerId)
+                .params(agreedPickupStartAt, agreedPickupEndAt, respondedAt, pickupCode, offerId)
+                .update();
+    }
+
+    public int markCollected(long offerId, OffsetDateTime collectedAt) {
+        return jdbc.sql("""
+                UPDATE donation_offers
+                SET status = 'COLLECTED',
+                    collected_at = ?
+                WHERE id = ? AND status = 'ACCEPTED'
+                """)
+                .params(collectedAt, offerId)
                 .update();
     }
 
@@ -183,7 +203,8 @@ public class DonationOfferRepository {
                 rs.getLong("listing_id"),
                 rs.getLong("ngo_id"),
                 OfferStatus.valueOf(rs.getString("status")),
-                rs.getObject("offer_deadline_at", OffsetDateTime.class).toInstant());
+                rs.getObject("offer_deadline_at", OffsetDateTime.class).toInstant(),
+                rs.getString("pickup_code"));
     }
 
     private static NgoOfferResponse mapNgoOffer(ResultSet rs, int rowNum) throws SQLException {
@@ -194,8 +215,8 @@ public class DonationOfferRepository {
                 rs.getDouble("ngo_latitude"),
                 rs.getDouble("ngo_longitude"));
 
-        // Exact pickup address and provider contact details stay hidden until acceptance.
-        boolean revealHandoff = status == OfferStatus.ACCEPTED;
+        // Exact pickup address, provider contact details, and pickup code stay hidden until acceptance.
+        boolean revealHandoff = status == OfferStatus.ACCEPTED || status == OfferStatus.COLLECTED;
         String visiblePickupAddress = revealHandoff ? rs.getString("pickup_address") : null;
         Instant agreedStart = revealHandoff ? toInstant(rs.getObject("agreed_pickup_start_at", OffsetDateTime.class)) : null;
         Instant agreedEnd = revealHandoff ? toInstant(rs.getObject("agreed_pickup_end_at", OffsetDateTime.class)) : null;
@@ -204,6 +225,10 @@ public class DonationOfferRepository {
                         rs.getString("provider_display_name"),
                         rs.getString("provider_email"),
                         rs.getString("provider_phone"))
+                : null;
+        String visiblePickupCode = revealHandoff ? rs.getString("pickup_code") : null;
+        Instant collectedAt = status == OfferStatus.COLLECTED
+                ? toInstant(rs.getObject("collected_at", OffsetDateTime.class))
                 : null;
 
         return new NgoOfferResponse(
@@ -221,7 +246,9 @@ public class DonationOfferRepository {
                 visiblePickupAddress,
                 agreedStart,
                 agreedEnd,
-                providerContact);
+                providerContact,
+                visiblePickupCode,
+                collectedAt);
     }
 
     private static Instant toInstant(OffsetDateTime value) {

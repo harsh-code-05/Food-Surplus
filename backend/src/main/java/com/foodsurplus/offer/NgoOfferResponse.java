@@ -6,7 +6,8 @@ import com.foodsurplus.listing.FoodType;
 
 /**
  * Offer summary returned by NGO offer endpoints. Exact {@code pickupAddress}, agreed pickup
- * window, and {@code providerContact} are masked as {@code null} unless {@code status == ACCEPTED}.
+ * window, {@code providerContact}, and {@code pickupCode} are masked as {@code null} unless
+ * {@code status == ACCEPTED || status == COLLECTED}.
  */
 public record NgoOfferResponse(
         Long offerId,
@@ -23,5 +24,7 @@ public record NgoOfferResponse(
         String pickupAddress,
         Instant agreedPickupStartAt,
         Instant agreedPickupEndAt,
-        ProviderContactSummary providerContact) {
+        ProviderContactSummary providerContact,
+        String pickupCode,
+        Instant collectedAt) {
 }

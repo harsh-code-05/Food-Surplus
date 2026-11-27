@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.foodsurplus.common.ApiException;
+import com.foodsurplus.common.PickupCodeGenerator;
 import com.foodsurplus.listing.ListingRepository;
 import com.foodsurplus.listing.ListingResponse;
 import com.foodsurplus.listing.ListingStatus;
@@ -76,11 +77,13 @@ public class NgoOfferService {
                 ngoProfile.dailyPickupEnd())
                 .orElseThrow(() -> ApiException.conflict("NGO pickup window no longer overlaps listing window"));
 
+        String pickupCode = PickupCodeGenerator.generate();
         int updated = offerRepository.markAccepted(
                 offer.id(),
                 OffsetDateTime.ofInstant(overlap.start(), ZoneOffset.UTC),
                 OffsetDateTime.ofInstant(overlap.end(), ZoneOffset.UTC),
-                OffsetDateTime.ofInstant(now, ZoneOffset.UTC));
+                OffsetDateTime.ofInstant(now, ZoneOffset.UTC),
+                pickupCode);
         if (updated != 1) {
             throw ApiException.conflict("Offer is no longer pending");
         }

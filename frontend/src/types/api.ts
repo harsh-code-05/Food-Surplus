@@ -3,7 +3,7 @@ export type PublicRegisterRole = 'CUSTOMER' | 'PROVIDER' | 'NGO';
 export type FoodType = 'VEG' | 'NON_VEG';
 export type ListingMode = 'DONATE' | 'SELL';
 export type ListingStatus = 'OPEN' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
-export type OfferStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED';
+export type OfferStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'COLLECTED';
 export type VerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type CustomerOrderStatus = 'RESERVED' | 'PICKED_UP' | 'CANCELLED';
 
@@ -72,6 +72,7 @@ export interface MatchedNgoSummary {
   offerStatus: OfferStatus;
   agreedPickupStartAt: string;
   agreedPickupEndAt: string;
+  collectedAt: string | null;
 }
 
 export interface ListingResponse {
@@ -176,6 +177,8 @@ export interface NgoOfferResponse {
   agreedPickupStartAt: string | null;
   agreedPickupEndAt: string | null;
   providerContact: ProviderContactSummary | null;
+  pickupCode: string | null;
+  collectedAt: string | null;
 }
 
 export interface ApiErrorResponse {

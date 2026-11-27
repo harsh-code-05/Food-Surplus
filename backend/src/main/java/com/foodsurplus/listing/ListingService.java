@@ -1,10 +1,11 @@
 package com.foodsurplus.listing;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Comparator;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -12,10 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.foodsurplus.common.ApiException;
 import com.foodsurplus.common.GeoCoordinates;
-import com.foodsurplus.common.GeoDistance;
 import com.foodsurplus.matching.DonationMatchingService;
 import com.foodsurplus.matching.MatchingProperties;
+import com.foodsurplus.offer.DonationOfferRecord;
 import com.foodsurplus.offer.DonationOfferRepository;
+import com.foodsurplus.offer.OfferStatus;
 
 /**
  * Coordinates DONATE and SELL listing creation, nearby customer discovery, completion, and provider queries.
@@ -80,45 +82,48 @@ public class ListingService {
         }
 
         OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-        return repository.findOpenSellListings(now).stream()
-                .map(candidate -> {
-                    double distanceKm = GeoDistance.haversineKm(
-                            lat, lng, candidate.pickupLatitude(), candidate.pickupLongitude());
-                    return new NearbyListingResponse(
-                            candidate.listingId(),
-                            candidate.restaurantName(),
-                            candidate.foodName(),
-                            candidate.foodType(),
-                            candidate.discountedPriceInr(),
-                            candidate.remainingServings(),
-                            distanceKm,
-                            candidate.pickupStartAt(),
-                            candidate.pickupEndAt(),
-                            candidate.sellUntil());
-                })
-                .filter(listing -> listing.distanceKm() <= effectiveRadius)
-                .sorted(Comparator.comparingDouble(NearbyListingResponse::distanceKm)
-                        .thenComparingLong(NearbyListingResponse::listingId))
-                .toList();
+        return repository.findNearbyOpenSellListings(now, lat, lng, effectiveRadius);
     }
 
     @Transactional
-    public ListingResponse completeListing(long listingId, long providerId) {
+    public ListingResponse completeListing(long listingId, long providerId, String submittedPickupCode) {
         ListingResponse listing = repository.findByIdForUpdate(listingId)
                 .orElseThrow(() -> ApiException.notFound("Listing not found"));
 
         if (!listing.providerId().equals(providerId)) {
             throw ApiException.forbidden("You do not own this listing");
         }
+        if (listing.mode() != ListingMode.DONATE) {
+            throw ApiException.conflict("Only DONATE listings can be verified for NGO collection");
+        }
+
+        DonationOfferRecord offer = offerRepository.findLatestOfferForListingForUpdate(listingId)
+                .orElseThrow(() -> ApiException.conflict(
+                        listing.status() != ListingStatus.OPEN
+                                ? "Listing is not OPEN"
+                                : "Listing cannot be completed without an ACCEPTED offer"));
+
+        if (offer.status() == OfferStatus.COLLECTED) {
+            throw ApiException.conflict("Donation offer has already been collected");
+        }
+        if (offer.status() != OfferStatus.ACCEPTED) {
+            throw ApiException.conflict("Listing cannot be completed without an ACCEPTED offer");
+        }
         if (listing.status() != ListingStatus.OPEN) {
             throw ApiException.conflict("Listing is not OPEN");
         }
-        if (!offerRepository.hasAcceptedOfferForListing(listingId)) {
-            throw ApiException.conflict("Listing cannot be completed without an ACCEPTED offer");
+
+        if (offer.pickupCode() == null || !MessageDigest.isEqual(
+                offer.pickupCode().getBytes(StandardCharsets.UTF_8),
+                submittedPickupCode.getBytes(StandardCharsets.UTF_8))) {
+            throw ApiException.badRequest("Invalid pickup code");
         }
 
-        int updated = repository.markCompleted(listingId);
-        if (updated != 1) {
+        OffsetDateTime collectedAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        if (offerRepository.markCollected(offer.id(), collectedAt) != 1) {
+            throw ApiException.conflict("Offer is no longer ACCEPTED");
+        }
+        if (repository.markCompleted(listingId) != 1) {
             throw ApiException.conflict("Listing is no longer OPEN");
         }
         return repository.findById(listingId)
