@@ -1,0 +1,83 @@
+import { GoogleOAuthProvider } from '@react-oauth/google';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navbar } from './components/Navbar';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { AuthProvider } from './context/AuthContext';
+import { AdminQueuePage } from './pages/AdminQueuePage';
+import { CustomerOrdersPage } from './pages/CustomerOrdersPage';
+import { LoginPage } from './pages/LoginPage';
+import { NearbyDiscoveryPage } from './pages/NearbyDiscoveryPage';
+import { NgoDashboardPage } from './pages/NgoDashboardPage';
+import { ProviderDashboardPage } from './pages/ProviderDashboardPage';
+import { RegisterPage } from './pages/RegisterPage';
+
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+
+function AppShell() {
+  const { pathname } = useLocation();
+  const isSplitAuth = pathname === '/login' || pathname === '/register';
+
+  return (
+    <div className="app-shell">
+      <Navbar />
+      <main className={isSplitAuth ? 'auth-main' : 'app-main'}>
+        <Routes>
+          <Route path="/" element={<NearbyDiscoveryPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route
+            path="/orders"
+            element={
+              <ProtectedRoute allowedRoles={['CUSTOMER']}>
+                <CustomerOrdersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/provider"
+            element={
+              <ProtectedRoute allowedRoles={['PROVIDER']}>
+                <ProviderDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ngo"
+            element={
+              <ProtectedRoute allowedRoles={['NGO']}>
+                <NgoDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminQueuePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
+
+export function App() {
+  const content = (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
+  );
+
+  return (
+    <BrowserRouter>
+      {GOOGLE_CLIENT_ID ? (
+        <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>{content}</GoogleOAuthProvider>
+      ) : (
+        content
+      )}
+    </BrowserRouter>
+  );
+}

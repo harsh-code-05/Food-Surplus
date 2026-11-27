@@ -1,0 +1,133 @@
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --color-bg: #F8F6F2;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F2EFE9;
+  --color-surface-warm: #F5F2EB;
+  --color-surface-hover: #FCFAF6;
+
+  /* Typography */
+  --color-text: #141816;
+  --color-text-muted: #4B5550;
+  --color-text-subtle: #717C76;
+
+  /* Borders */
+  --color-border: #E6E4DD;
+  --color-border-strong: #D2CFC6;
+
+  /* Accents — Deep Botanical Pine */
+  --color-accent: #0F3D2E;
+  --color-accent-hover: #0A2E22;
+  --color-accent-soft: #ECFDF5;
+  --color-accent-border: #A7F3D0;
+  --color-accent-text: #0F3D2E;
+
+  /* Urgency / Timer — Harvest Amber */
+  --color-amber: #D97706;
+  --color-amber-text: #B45309;
+  --color-amber-soft: #FFFBEB;
+  --color-amber-border: #FDE68A;
+
+  /* Semantic Danger */
+  --color-danger: #B91C1C;
+  --color-danger-soft: #FEF2F2;
+  --color-danger-border: #FECACA;
+
+  /* FSSAI Dietary Badges */
+  --color-veg: #15803D;
+  --color-nonveg: #B91C1C;
+
+  /* Typography Scale */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Spacing & Layout */
+  --container-max: 1200px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
+
+  /* Elevation & Focus */
+  --shadow-xs: 0 1px 2px rgba(15, 61, 46, 0.04);
+  --shadow-card: 0 1px 2px rgba(15, 61, 46, 0.04), 0 8px 24px rgba(15, 61, 46, 0.05);
+  --shadow-float: 0 4px 12px rgba(15, 61, 46, 0.06), 0 16px 36px rgba(15, 61, 46, 0.08);
+  --focus-ring: 0 0 0 3px rgba(15, 61, 46, 0.12);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--color-text);
+  letter-spacing: -0.025em;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

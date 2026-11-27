@@ -1,0 +1,468 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  Leaf,
+  Loader2,
+  LocateFixed,
+  MapPin,
+  Minus,
+  Plus,
+  Store,
+  Timer,
+  UtensilsCrossed,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { api, ApiClientError } from '../api/client';
+import { AreaSearchInput } from '../components/AreaSearchInput';
+import { CopyCodeButton } from '../components/CopyCodeButton';
+import { DietBadge } from '../components/DietBadge';
+import { getInitialLocation, saveLastLocation, type LocationSelection } from '../constants/locations';
+import { useAuth } from '../context/AuthContext';
+import type { CustomerOrderResponse, NearbyListingResponse } from '../types/api';
+import {
+  formatInr,
+  formatIstDateTime,
+  formatIstPickupWindow,
+} from '../utils/format';
+import { reverseGeocodeNominatim, type NominatimPlace } from '../utils/nominatim';
+
+const RADIUS_OPTIONS = [3, 5, 10, 15];
+
+function formatGeolocationError(geoErr: GeolocationPositionError): string {
+  switch (geoErr.code) {
+    case geoErr.PERMISSION_DENIED:
+      return 'Location permission denied. Allow location access in your browser or search your area above.';
+    case geoErr.TIMEOUT:
+      return 'GPS lookup timed out. Please try again or search your area above.';
+    case geoErr.POSITION_UNAVAILABLE:
+    default:
+      return 'Unable to determine your current position. Search your area or city above.';
+  }
+}
+
+export function NearbyDiscoveryPage() {
+  const { user } = useAuth();
+
+  const [selectedLocation, setSelectedLocation] = useState<LocationSelection>(() => getInitialLocation());
+  const [radiusKm, setRadiusKm] = useState<number>(15);
+  const [isLocating, setIsLocating] = useState<boolean>(false);
+  const locationRequestIdRef = useRef(0);
+
+  const [listings, setListings] = useState<NearbyListingResponse[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  const [quantities, setQuantities] = useState<Record<number, number>>({});
+  const [reservingListingId, setReservingListingId] = useState<number | null>(null);
+  const reservingRef = useRef(false);
+  const fetchNearbyRequestIdRef = useRef(0);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [confirmedOrder, setConfirmedOrder] = useState<CustomerOrderResponse | null>(null);
+
+  const fetchNearby = useCallback(async () => {
+    const requestId = ++fetchNearbyRequestIdRef.current;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const results = await api.getNearbyListings(
+        selectedLocation.latitude,
+        selectedLocation.longitude,
+        radiusKm,
+      );
+      if (fetchNearbyRequestIdRef.current !== requestId) return;
+      setListings(results);
+      setNowMs(Date.now());
+      setQuantities((prev) => {
+        const next: Record<number, number> = {};
+        for (const item of results) {
+          const current = prev[item.listingId] ?? 1;
+          next[item.listingId] = Math.min(Math.max(1, current), Math.max(1, item.remainingServings));
+        }
+        return next;
+      });
+    } catch (err) {
+      if (fetchNearbyRequestIdRef.current === requestId) {
+        setError(err instanceof ApiClientError ? err.message : 'Unable to load nearby listings.');
+      }
+    } finally {
+      if (fetchNearbyRequestIdRef.current === requestId) {
+        setIsLoading(false);
+      }
+    }
+  }, [selectedLocation.latitude, selectedLocation.longitude, radiusKm]);
+
+  useEffect(() => {
+    void fetchNearby();
+  }, [fetchNearby]);
+
+  useEffect(() => {
+    if (listings.length === 0) return;
+    const intervalId = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 15_000);
+    return () => window.clearInterval(intervalId);
+  }, [listings.length]);
+
+  function handleSelectAreaSuggestion(place: NominatimPlace) {
+    locationRequestIdRef.current += 1;
+    setLocationError(null);
+    const nextLoc: LocationSelection = {
+      latitude: Number(place.latitude.toFixed(5)),
+      longitude: Number(place.longitude.toFixed(5)),
+      label: place.shortLabel,
+    };
+    saveLastLocation(nextLoc);
+    setSelectedLocation(nextLoc);
+  }
+
+  function handleUseMyLocation() {
+    setLocationError(null);
+    if (!navigator.geolocation) {
+      setLocationError('Geolocation is not supported in this browser. Search your area or city above.');
+      return;
+    }
+
+    const requestId = ++locationRequestIdRef.current;
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (locationRequestIdRef.current !== requestId) return;
+        const lat = Number(position.coords.latitude.toFixed(5));
+        const lng = Number(position.coords.longitude.toFixed(5));
+        setIsLocating(false);
+
+        const initialGpsLoc: LocationSelection = {
+          latitude: lat,
+          longitude: lng,
+          label: 'Current GPS location',
+        };
+        saveLastLocation(initialGpsLoc);
+        setSelectedLocation(initialGpsLoc);
+
+        void reverseGeocodeNominatim(lat, lng).then((resolvedLabel) => {
+          if (locationRequestIdRef.current !== requestId) return;
+          const resolvedLoc: LocationSelection = {
+            latitude: lat,
+            longitude: lng,
+            label: resolvedLabel,
+          };
+          saveLastLocation(resolvedLoc);
+          setSelectedLocation(resolvedLoc);
+        });
+      },
+      (geoErr) => {
+        if (locationRequestIdRef.current !== requestId) return;
+        setIsLocating(false);
+        setLocationError(formatGeolocationError(geoErr));
+      },
+      { enableHighAccuracy: false, timeout: 8000 },
+    );
+  }
+
+  function updateQuantity(listingId: number, delta: number, maxServings: number) {
+    setQuantities((prev) => {
+      const current = prev[listingId] ?? 1;
+      const clamped = Math.min(Math.max(1, current + delta), maxServings);
+      return { ...prev, [listingId]: clamped };
+    });
+  }
+
+  async function handleReserve(listing: NearbyListingResponse) {
+    if (reservingRef.current) {
+      return;
+    }
+    reservingRef.current = true;
+    setError(null);
+    setReservingListingId(listing.listingId);
+    const servings = Math.min(Math.max(1, quantities[listing.listingId] ?? 1), listing.remainingServings);
+
+    try {
+      const order = await api.createCustomerOrder({
+        listingId: listing.listingId,
+        servings,
+      });
+      setConfirmedOrder(order);
+      setQuantities((prev) => ({ ...prev, [listing.listingId]: 1 }));
+      await fetchNearby();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Could not complete reservation.');
+    } finally {
+      reservingRef.current = false;
+      setReservingListingId(null);
+    }
+  }
+
+  return (
+    <div>
+      <header className="page-header">
+        <span className="page-eyebrow">
+          <Leaf size={13} strokeWidth={2.2} aria-hidden="true" />
+          <span>Live Surplus Pickup</span>
+        </span>
+        <h1 className="page-title">Fresh surplus meals near you</h1>
+        <p className="page-subtitle">
+          Reserve unsold food from verified neighborhood kitchens at reduced prices before pickup closes.
+        </p>
+      </header>
+
+      <section className="location-bar" aria-label="Location and search radius">
+        <div className="discovery-search-row">
+          <AreaSearchInput
+            placeholder="Search area, landmark, or city..."
+            ariaLabel="Search area, landmark, or city"
+            onSelect={handleSelectAreaSuggestion}
+            onError={setLocationError}
+          />
+
+          <div className="location-controls">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleUseMyLocation}
+              disabled={isLocating}
+            >
+              {isLocating ? (
+                <Loader2 size={14} className="spin" aria-hidden="true" />
+              ) : (
+                <LocateFixed size={14} strokeWidth={2.1} aria-hidden="true" />
+              )}
+              <span>{isLocating ? 'Locating...' : 'Use my current location'}</span>
+            </button>
+
+            <label className="radius-field">
+              <span>Radius</span>
+              <select
+                className="radius-select"
+                aria-label="Search radius"
+                value={radiusKm}
+                onChange={(e) => setRadiusKm(Number(e.target.value))}
+              >
+                {RADIUS_OPTIONS.map((km) => (
+                  <option key={km} value={km}>
+                    {km} km
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div className="location-meta">
+          <span>
+            Searching within <strong className="tabular-nums">{radiusKm} km</strong> of{' '}
+            <strong>{selectedLocation.label}</strong>
+          </span>
+          {!isLoading && (
+            <strong className="tabular-nums">
+              {listings.length} {listings.length === 1 ? 'listing' : 'listings'} available
+            </strong>
+          )}
+        </div>
+
+        {locationError && (
+          <div className="alert alert-error" role="status">
+            {locationError}
+          </div>
+        )}
+      </section>
+
+      {confirmedOrder && (
+        <section className="confirm-banner" aria-live="polite">
+          <div className="confirm-details">
+            <div className="confirm-title">
+              <CheckCircle2 size={18} strokeWidth={2.2} aria-hidden="true" />
+              <span>Reservation confirmed — {confirmedOrder.foodName}</span>
+            </div>
+            <div className="confirm-meta">
+              <Store size={14} strokeWidth={2} aria-hidden="true" />
+              <span>
+                {confirmedOrder.restaurantName} ·{' '}
+                <span className="tabular-nums">
+                  {confirmedOrder.servings} {confirmedOrder.servings === 1 ? 'serving' : 'servings'} (
+                  {formatInr(confirmedOrder.totalPriceInr)})
+                </span>
+              </span>
+            </div>
+            <div className="confirm-meta">
+              <MapPin size={14} strokeWidth={2} aria-hidden="true" />
+              <span>
+                <strong>Pickup address:</strong> {confirmedOrder.pickupAddress}
+              </span>
+            </div>
+            <div className="confirm-meta">
+              <Clock size={14} strokeWidth={2} aria-hidden="true" />
+              <span>
+                <strong>Pickup window:</strong>{' '}
+                {formatIstPickupWindow(confirmedOrder.pickupStartAt, confirmedOrder.pickupEndAt)}
+              </span>
+            </div>
+          </div>
+
+          <div className="confirm-code-block">
+            <div className="pickup-code-box">
+              <span className="pickup-code-label">Pickup Code</span>
+              <span className="pickup-code-value">{confirmedOrder.pickupCode}</span>
+            </div>
+            <CopyCodeButton code={confirmedOrder.pickupCode} />
+            <Link to="/orders" className="btn btn-secondary btn-sm">
+              My Orders
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {error && (
+        <div className="alert alert-error" role="alert" style={{ marginBottom: '24px' }}>
+          {error}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="listings-grid" aria-busy="true" aria-label="Loading nearby food">
+          {[1, 2, 3].map((idx) => (
+            <div key={idx} className="card skeleton-card">
+              <div className="skeleton-line skeleton-line-lg" />
+              <div className="skeleton-line skeleton-line-sm" />
+              <div className="skeleton-line" />
+              <div className="skeleton-line skeleton-line-sm" />
+            </div>
+          ))}
+        </div>
+      ) : listings.length === 0 ? (
+        <div className="card empty-state">
+          <div className="empty-icon-circle" aria-hidden="true">
+            <UtensilsCrossed size={24} strokeWidth={1.8} />
+          </div>
+          <h2 className="empty-title">No surplus meals nearby right now</h2>
+          <p className="empty-subtitle">
+            Partner kitchens post active sell windows throughout the day. Try expanding your radius, searching another area, or tapping Use my current location above.
+          </p>
+        </div>
+      ) : (
+        <div className="listings-grid">
+          {listings.map((listing) => {
+            const quantity = quantities[listing.listingId] ?? 1;
+            const totalInr = quantity * listing.discountedPriceInr;
+            const isReservingThis = reservingListingId === listing.listingId;
+            const isAnyReserving = reservingListingId !== null;
+            const isSoldOut = listing.remainingServings <= 0;
+            const isExpired = nowMs >= new Date(listing.sellUntil).getTime();
+            const isUnavailable = isSoldOut || isExpired;
+
+            return (
+              <article key={listing.listingId} className="card listing-card">
+                <div className="listing-card-strip">
+                  <div className="listing-strip-kitchen" title={listing.restaurantName}>
+                    <Store size={14} strokeWidth={2} aria-hidden="true" />
+                    <span>{listing.restaurantName}</span>
+                  </div>
+
+                  <div className="listing-strip-right">
+                    <span className="distance-pill">
+                      <MapPin size={11} strokeWidth={2.2} aria-hidden="true" />
+                      <span>{listing.distanceKm.toFixed(1)} km</span>
+                    </span>
+                    <DietBadge foodType={listing.foodType} />
+                  </div>
+                </div>
+
+                <div className="listing-card-body">
+                  <div className="form-stack" style={{ gap: '14px' }}>
+                    <h2 className="listing-food-name">{listing.foodName}</h2>
+
+                    <div className="listing-price-row">
+                      <span className="listing-price">
+                        {formatInr(listing.discountedPriceInr)}{' '}
+                        <span className="listing-price-unit">/ serving</span>
+                      </span>
+                      <span className={`servings-badge${isUnavailable ? ' status-neutral' : ''}`}>
+                        {isSoldOut ? 'Sold out' : isExpired ? 'Window ended' : `${listing.remainingServings} left`}
+                      </span>
+                    </div>
+
+                    <div className="listing-schedule">
+                      <div className="schedule-line">
+                        <span className="schedule-label">
+                          <Clock size={14} strokeWidth={2} aria-hidden="true" />
+                          <span>Pickup</span>
+                        </span>
+                        <span className="tabular-nums">
+                          {formatIstPickupWindow(listing.pickupStartAt, listing.pickupEndAt)}
+                        </span>
+                      </div>
+
+                      <div className="schedule-line">
+                        <span className="schedule-label">Sell until</span>
+                        <span className="urgency-chip">
+                          <Timer size={13} strokeWidth={2.2} aria-hidden="true" />
+                          <span>{formatIstDateTime(listing.sellUntil)}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {isUnavailable ? (
+                    <div className="role-notice">
+                      {isSoldOut ? 'All servings reserved' : 'Sell window ended'}
+                    </div>
+                  ) : !user ? (
+                    <div className="reserve-bar">
+                      <Link to="/login" className="btn btn-secondary btn-full">
+                        Sign in as Customer to reserve
+                      </Link>
+                    </div>
+                  ) : user.role !== 'CUSTOMER' ? (
+                    <div className="role-notice">Sign in with a Customer account to reserve</div>
+                  ) : (
+                    <div className="reserve-bar">
+                      <div className="stepper" aria-label={`Quantity for ${listing.foodName}`}>
+                        <button
+                          type="button"
+                          className="stepper-btn"
+                          aria-label="Decrease servings"
+                          disabled={quantity <= 1 || isAnyReserving}
+                          onClick={() => updateQuantity(listing.listingId, -1, listing.remainingServings)}
+                        >
+                          <Minus size={14} strokeWidth={2.3} aria-hidden="true" />
+                        </button>
+                        <span className="stepper-value">{quantity}</span>
+                        <button
+                          type="button"
+                          className="stepper-btn"
+                          aria-label="Increase servings"
+                          disabled={quantity >= listing.remainingServings || isAnyReserving}
+                          onClick={() => updateQuantity(listing.listingId, 1, listing.remainingServings)}
+                        >
+                          <Plus size={14} strokeWidth={2.3} aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="btn btn-primary reserve-action tabular-nums"
+                        disabled={isAnyReserving}
+                        aria-busy={isReservingThis}
+                        onClick={() => void handleReserve(listing)}
+                      >
+                        {isReservingThis ? (
+                          <>
+                            <Loader2 size={15} className="spin" aria-hidden="true" />
+                            <span>{`Reserving ${quantity}...`}</span>
+                          </>
+                        ) : (
+                          `Reserve ${quantity} · ${formatInr(totalInr)}`
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
