@@ -13,6 +13,20 @@ export const DEFAULT_INDIA_LOCATION: LocationSelection = {
   label: 'India (search area, use GPS, or drop pin)',
 };
 
+export const HIGH_ACCURACY_GEO_OPTIONS: PositionOptions = {
+  enableHighAccuracy: true,
+  timeout: 10000,
+  maximumAge: 0,
+};
+
+export function formatCoarseLocationNotice(accuracyMeters: number | null | undefined): string | null {
+  if (typeof accuracyMeters !== 'number' || !Number.isFinite(accuracyMeters) || accuracyMeters <= 1000) {
+    return null;
+  }
+  const approxKm = Math.max(1, Math.round(accuracyMeters / 1000));
+  return `Approximate location (±${approxKm} km) detected by your browser. Search your exact area above for precise distance results.`;
+}
+
 export function isValidLocationCoords(lat: unknown, lng: unknown): boolean {
   if (typeof lat !== 'number' || typeof lng !== 'number') {
     return false;

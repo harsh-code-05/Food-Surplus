@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  Info,
   Leaf,
   Loader2,
   LocateFixed,
@@ -19,7 +20,9 @@ import { CopyCodeButton } from '../components/CopyCodeButton';
 import { DietBadge } from '../components/DietBadge';
 import {
   CUSTOMER_LOCATION_STORAGE_KEY,
+  formatCoarseLocationNotice,
   getInitialLocation,
+  HIGH_ACCURACY_GEO_OPTIONS,
   isValidLocationCoords,
   saveLastLocation,
   type LocationSelection,
@@ -61,6 +64,7 @@ export function NearbyDiscoveryPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [coarseLocationNotice, setCoarseLocationNotice] = useState<string | null>(null);
 
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [reservingListingId, setReservingListingId] = useState<number | null>(null);
@@ -131,6 +135,7 @@ export function NearbyDiscoveryPage() {
   function handleSelectAreaSuggestion(place: NominatimPlace) {
     locationRequestIdRef.current += 1;
     setLocationError(null);
+    setCoarseLocationNotice(null);
     const nextLoc: LocationSelection = {
       latitude: Number(place.latitude.toFixed(5)),
       longitude: Number(place.longitude.toFixed(5)),
@@ -142,6 +147,7 @@ export function NearbyDiscoveryPage() {
 
   function handleUseMyLocation() {
     setLocationError(null);
+    setCoarseLocationNotice(null);
     if (!navigator.geolocation) {
       setLocationError('Geolocation is not supported in this browser. Search your area or city above.');
       return;
@@ -155,6 +161,13 @@ export function NearbyDiscoveryPage() {
         const lat = Number(position.coords.latitude.toFixed(5));
         const lng = Number(position.coords.longitude.toFixed(5));
         setIsLocating(false);
+
+        if (!isValidLocationCoords(lat, lng)) {
+          setLocationError('Invalid GPS coordinates received. Search your area or city above.');
+          return;
+        }
+
+        setCoarseLocationNotice(formatCoarseLocationNotice(position.coords.accuracy));
 
         const initialGpsLoc: LocationSelection = {
           latitude: lat,
@@ -178,9 +191,10 @@ export function NearbyDiscoveryPage() {
       (geoErr) => {
         if (locationRequestIdRef.current !== requestId) return;
         setIsLocating(false);
+        setCoarseLocationNotice(null);
         setLocationError(formatGeolocationError(geoErr));
       },
-      { enableHighAccuracy: false, timeout: 8000 },
+      HIGH_ACCURACY_GEO_OPTIONS,
     );
   }
 
@@ -290,6 +304,13 @@ export function NearbyDiscoveryPage() {
           </div>
         )}
       </section>
+
+      {coarseLocationNotice && (
+        <p className="location-accuracy-hint location-accuracy-hint-below" role="status">
+          <Info size={14} strokeWidth={2} style={{ flexShrink: 0 }} aria-hidden="true" />
+          <span>{coarseLocationNotice}</span>
+        </p>
+      )}
 
       {confirmedOrder && (
         <section className="confirm-banner" aria-live="polite">

@@ -20,15 +20,17 @@ interface RawNominatimReverseResult {
   address?: {
     neighbourhood?: string;
     suburb?: string;
-    city_district?: string;
+    residential?: string;
     quarter?: string;
+    road?: string;
     village?: string;
+    hamlet?: string;
     town?: string;
+    city_district?: string;
     city?: string;
     state_district?: string;
     county?: string;
     state?: string;
-    road?: string;
   };
 }
 
@@ -140,6 +142,7 @@ export async function reverseGeocodeNominatim(
   url.searchParams.set('format', 'json');
   url.searchParams.set('lat', String(lat));
   url.searchParams.set('lon', String(lng));
+  url.searchParams.set('zoom', '18');
   url.searchParams.set('addressdetails', '1');
 
   const timeout = withTimeoutSignal(signal);
@@ -161,11 +164,13 @@ export async function reverseGeocodeNominatim(
       const area =
         addr.neighbourhood ||
         addr.suburb ||
+        addr.residential ||
         addr.quarter ||
-        addr.city_district ||
+        addr.road ||
         addr.village ||
+        addr.hamlet ||
         addr.town ||
-        addr.road;
+        addr.city_district;
       const city = addr.city || addr.town || addr.state_district || addr.county || addr.state;
 
       if (area && city && area.toLowerCase() !== city.toLowerCase()) {

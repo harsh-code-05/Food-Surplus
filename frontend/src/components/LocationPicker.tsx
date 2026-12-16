@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Loader2, LocateFixed, MapPin } from 'lucide-react';
+import { Info, Loader2, LocateFixed, MapPin } from 'lucide-react';
 import {
   DEFAULT_INDIA_LOCATION,
+  formatCoarseLocationNotice,
+  HIGH_ACCURACY_GEO_OPTIONS,
   isDefaultIndiaLocation,
   isValidLocationCoords,
   saveLastLocation,
@@ -45,6 +47,7 @@ export function LocationPicker({
     : DEFAULT_INDIA_LOCATION;
 
   const [geoError, setGeoError] = useState<string | null>(null);
+  const [coarseNotice, setCoarseNotice] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -85,6 +88,7 @@ export function LocationPicker({
 
       marker.setLatLng([nextLat, nextLng]);
       setGeoError(null);
+      setCoarseNotice(null);
       const nextLoc: LocationValue = {
         latitude: nextLat,
         longitude: nextLng,
@@ -102,6 +106,7 @@ export function LocationPicker({
       if (!isValidLocationCoords(nextLat, nextLng)) return;
 
       setGeoError(null);
+      setCoarseNotice(null);
       const nextLoc: LocationValue = {
         latitude: nextLat,
         longitude: nextLng,
@@ -157,6 +162,7 @@ export function LocationPicker({
     if (!isValidLocationCoords(place.latitude, place.longitude)) return;
     locationRequestIdRef.current += 1;
     setGeoError(null);
+    setCoarseNotice(null);
     const nextLoc: LocationValue = {
       latitude: Number(place.latitude.toFixed(5)),
       longitude: Number(place.longitude.toFixed(5)),
@@ -169,6 +175,7 @@ export function LocationPicker({
 
   function handleUseCurrentLocation() {
     setGeoError(null);
+    setCoarseNotice(null);
     if (!navigator.geolocation) {
       setGeoError('Browser geolocation is unavailable. Search an area above or tap the map.');
       return;
@@ -187,6 +194,8 @@ export function LocationPicker({
           setGeoError('Invalid GPS coordinates received. Search an area or tap the map.');
           return;
         }
+
+        setCoarseNotice(formatCoarseLocationNotice(position.coords.accuracy));
 
         const initialLoc: LocationValue = {
           latitude: lat,
@@ -210,13 +219,14 @@ export function LocationPicker({
       (geoErr) => {
         if (locationRequestIdRef.current !== requestId) return;
         setIsLocating(false);
+        setCoarseNotice(null);
         setGeoError(
           geoErr.code === geoErr.PERMISSION_DENIED
             ? 'Location permission denied. Allow location access or drop a pin on the map.'
             : 'Unable to determine your GPS location. Search an area or tap the map.',
         );
       },
-      { enableHighAccuracy: false, timeout: 8000 },
+      HIGH_ACCURACY_GEO_OPTIONS,
     );
   }
 
@@ -263,6 +273,13 @@ export function LocationPicker({
         </span>
         <span className="refresh-note">Tap map or drag pin to adjust</span>
       </div>
+
+      {coarseNotice && (
+        <p className="location-accuracy-hint" role="status">
+          <Info size={14} strokeWidth={2} style={{ flexShrink: 0 }} aria-hidden="true" />
+          <span>{coarseNotice}</span>
+        </p>
+      )}
 
       {geoError && (
         <div className="alert alert-error" role="status">
