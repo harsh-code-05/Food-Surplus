@@ -12,6 +12,11 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.foodsurplus.order.CreateCustomerOrderRequest;
+import com.foodsurplus.order.CustomerOrderResponse;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -95,6 +100,7 @@ class SellModeAndFallbackIntegrationTest {
                 WHERE ngo_id = ANY(?)
                    OR listing_id IN (SELECT id FROM listings WHERE provider_id = ANY(?))
                 """).params(ids, ids).update();
+        jdbc.sql("DELETE FROM customer_orders WHERE customer_id = ANY(?)").param(ids).update();
         jdbc.sql("DELETE FROM listings WHERE provider_id = ANY(?)").param(ids).update();
         jdbc.sql("DELETE FROM ngo_profiles WHERE user_id = ANY(?)").param(ids).update();
         jdbc.sql("DELETE FROM users WHERE id = ANY(?)").param(ids).update();
@@ -257,8 +263,9 @@ class SellModeAndFallbackIntegrationTest {
                 .andExpect(jsonPath("$.length()").value(2));
     }
 
-    @Test
-    void convertsExpiredSellListingWithViableWindowToDonateAndDispatchesNgoOffer() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void keepsCustomerAndNgoPickupsIndependentAfterFallback(boolean ngoFirst) throws Exception {
         String adminToken = createAndLoginAdmin();
         var provider = createAndLoginUser(UserRole.PROVIDER, "Fallback Bakery");
         // Max capacity 20: original 25 servings wouldn't match, but 15 remaining servings will after fallback!
@@ -277,10 +284,14 @@ class SellModeAndFallbackIntegrationTest {
                 "Croissant Tray", 25, FoodType.VEG, "78 Baker Street", 19.0810, 72.8810,
                 start, end, safeTill, ListingMode.SELL, 75, sellUntil));
 
-        // Simulate 10 servings purchased by customers, leaving 15 unsold.
-        jdbc.sql("UPDATE listings SET remaining_servings = 15 WHERE id = ?")
-                .param(sellListing.id())
-                .update();
+        var customer = createAndLoginUser(UserRole.CUSTOMER, "Bakery Customer");
+        String orderJson = mockMvc.perform(post("/customer/orders")
+                        .header("Authorization", "Bearer " + customer.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new CreateCustomerOrderRequest(sellListing.id(), 10))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        var order = objectMapper.readValue(orderJson, CustomerOrderResponse.class);
 
         // Advance clock past sellUntil while plenty of pickup window remains (14:00 - 12:05 = 115 min >= 15 min).
         Instant fallbackTime = futureDay.atTime(12, 5).atZone(IST).toInstant();
@@ -321,6 +332,29 @@ class SellModeAndFallbackIntegrationTest {
         assertEquals(sellListing.id(), offer.listingId());
         assertEquals(OfferStatus.PENDING, offer.status());
         assertEquals(15, offer.servings());
+        assertEquals(true, converted.hasReservedOrders());
+
+        String acceptedJson = mockMvc.perform(post("/ngo/offers/{id}/accept", offer.offerId())
+                        .header("Authorization", "Bearer " + ngo.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        var accepted = objectMapper.readValue(acceptedJson, NgoOfferResponse.class);
+        String base = "/provider/listings/" + sellListing.id();
+        for (int step = 0; step < 2; step++) {
+            boolean isNgo = step == 0 ? ngoFirst : !ngoFirst;
+            String path = isNgo ? "/complete" : "/orders/verify-pickup";
+            String code = isNgo ? accepted.pickupCode() : order.pickupCode();
+            mockMvc.perform(post(base + path)
+                            .header("Authorization", "Bearer " + provider.token())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(java.util.Map.of("pickupCode", code))))
+                    .andExpect(status().isOk());
+            mockMvc.perform(get("/provider/listings")
+                            .header("Authorization", "Bearer " + provider.token()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].status").value(step == 0 ? "OPEN" : "COMPLETED"))
+                    .andExpect(jsonPath("$[0].hasReservedOrders").value(step == 0 && ngoFirst));
+        }
     }
 
     @Test
@@ -445,6 +479,60 @@ class SellModeAndFallbackIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         assertTrue(lucknowListing.id() > 0);
+    }
+
+    @Test
+    void sendsFirstOfferToSelectedEligibleNgoAndKeepsContactPrivate() throws Exception {
+        String admin = createAndLoginAdmin();
+        var seller = createAndLoginUser(UserRole.PROVIDER, "Bakery");
+        createApprovedNgo(admin, 19.08, 72.88, 20, LocalTime.of(9, 0), LocalTime.of(18, 0));
+        var chosen = createApprovedNgo(admin, 19.09, 72.88, 20, LocalTime.of(9, 0), LocalTime.of(18, 0));
+        var start = LocalDate.now(IST).plusDays(2).atTime(10, 0).atZone(IST).toOffsetDateTime();
+        when(clock.instant()).thenReturn(start.toInstant());
+        var request = new CreateListingRequest("Rice", 5, FoodType.VEG, "Main Road", 19.08, 72.88,
+                start, start.plusHours(2), start.plusHours(3), ListingMode.DONATE, null, null,
+                null, start, null, chosen.userId(), null);
+        mockMvc.perform(post("/provider/ngos/nearby").header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[1].id").value(chosen.userId()))
+                .andExpect(jsonPath("$[1].contactPhone").doesNotExist());
+        var listing = createListing(seller.token(), request);
+        mockMvc.perform(get("/ngo/offers").header("Authorization", "Bearer " + chosen.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].listingId").value(listing.id()));
+        var invalid = new CreateListingRequest("Rice", 51, FoodType.VEG, "Main Road", 19.08, 72.88,
+                start, start.plusHours(2), start.plusHours(3), ListingMode.DONATE, null, null,
+                null, start, null, chosen.userId(), null);
+        mockMvc.perform(post("/listings").header("Authorization", "Bearer " + seller.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(invalid)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/provider/listings").header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void publishesPhotoAndPriceAndHonoursDonationOptOut() throws Exception {
+        var seller = createAndLoginUser(UserRole.PROVIDER, "Bakery");
+        var start = LocalDate.now(IST).plusDays(2).atTime(10, 0).atZone(IST).toOffsetDateTime();
+        when(clock.instant()).thenReturn(start.toInstant());
+        var out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, 1), "jpeg", out);
+        String photo = "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray());
+        var listing = createListing(seller.token(), new CreateListingRequest("Bread", 4, FoodType.VEG,
+                "Main Road", 19.08, 72.88, start, start.plusHours(3), start.plusHours(4),
+                ListingMode.SELL, 45, start.plusHours(1), 90, start, false, null, photo));
+        assertEquals(false, listing.autoDonate());
+        mockMvc.perform(get("/listings/nearby").param("lat", "19.08").param("lng", "72.88"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].originalPriceInr").value(90))
+                .andExpect(jsonPath("$[0].photoData").value(photo))
+                .andExpect(jsonPath("$[0].preparedAt").exists());
+        assertBadRequest(seller.token(), new CreateListingRequest("Bread", 4, FoodType.VEG,
+                "Main Road", 19.08, 72.88, start, start.plusHours(3), start.plusHours(4),
+                ListingMode.SELL, 45, start.plusHours(1), 45, start, true, null, null));
+        when(clock.instant()).thenReturn(start.plusHours(1).toInstant());
+        assertEquals(1, timeoutService.processSellFallbacks());
+        mockMvc.perform(get("/provider/listings").header("Authorization", "Bearer " + seller.token()))
+                .andExpect(jsonPath("$[0].mode").value("SELL"))
+                .andExpect(jsonPath("$[0].status").value("EXPIRED"));
     }
 
     private void assertBadRequest(String token, CreateListingRequest request) throws Exception {

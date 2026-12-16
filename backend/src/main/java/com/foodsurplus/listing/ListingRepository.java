@@ -24,7 +24,7 @@ public class ListingRepository {
             pickup_address, pickup_latitude, pickup_longitude,
             pickup_start_at, pickup_end_at, safe_till,
             mode, status, created_at,
-            discounted_price_inr, remaining_servings, sell_until
+            discounted_price_inr, remaining_servings, sell_until, original_price_inr, prepared_at, photo_data, auto_donate
             """;
 
     private static final String LISTING_WITH_MATCH_SELECT = """
@@ -33,6 +33,9 @@ public class ListingRepository {
                    l.pickup_start_at, l.pickup_end_at, l.safe_till,
                    l.mode, l.status, l.created_at,
                    l.discounted_price_inr, l.remaining_servings, l.sell_until,
+                   EXISTS (SELECT 1 FROM customer_orders c
+                           WHERE c.listing_id = l.id AND c.status = 'RESERVED') AS has_reserved_orders,
+                   l.original_price_inr, l.prepared_at, l.photo_data, l.auto_donate,
                    o.ngo_id AS matched_ngo_id,
                    u.display_name AS matched_ngo_org_name,
                    n.contact_name AS matched_ngo_contact_name,
@@ -71,9 +74,9 @@ public class ListingRepository {
                     pickup_address, pickup_latitude, pickup_longitude,
                     pickup_start_at, pickup_end_at, safe_till,
                     mode, status,
-                    discounted_price_inr, remaining_servings, sell_until
+                    discounted_price_inr, remaining_servings, sell_until, original_price_inr, prepared_at, photo_data, auto_donate
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?)
                 RETURNING\s""" + LISTING_COLUMNS)
                 .params(
                         providerId,
@@ -89,7 +92,8 @@ public class ListingRepository {
                         request.mode().name(),
                         request.discountedPriceInr(),
                         remainingServings,
-                        request.sellUntil())
+                        request.sellUntil(), request.originalPriceInr(), request.preparedAt(),
+                        request.photoData(), request.autoDonate())
                 .query(BASE_LISTING_ROW_MAPPER)
                 .single();
     }
@@ -132,6 +136,7 @@ public class ListingRepository {
                            u.display_name AS restaurant_name,
                            l.food_name,
                            l.food_type,
+                           l.original_price_inr, l.prepared_at, l.photo_data, l.safe_till,
                            l.discounted_price_inr,
                            l.remaining_servings,
                            l.pickup_start_at,
@@ -162,6 +167,7 @@ public class ListingRepository {
                        restaurant_name,
                        food_name,
                        food_type,
+                       original_price_inr, prepared_at, photo_data, safe_till,
                        discounted_price_inr,
                        remaining_servings,
                        distance_km,
@@ -180,6 +186,10 @@ public class ListingRepository {
                         rs.getLong("listing_id"),
                         rs.getString("restaurant_name"),
                         rs.getString("food_name"),
+                        rs.getObject("original_price_inr", Integer.class),
+                        rs.getTimestamp("prepared_at") == null ? null : rs.getTimestamp("prepared_at").toInstant(),
+                        rs.getString("photo_data"),
+                        rs.getTimestamp("safe_till").toInstant(),
                         FoodType.valueOf(rs.getString("food_type")),
                         rs.getInt("discounted_price_inr"),
                         rs.getInt("remaining_servings"),
@@ -213,6 +223,7 @@ public class ListingRepository {
                 UPDATE listings
                 SET mode = 'DONATE',
                     servings = remaining_servings,
+                    original_price_inr = NULL,
                     discounted_price_inr = NULL,
                     remaining_servings = NULL,
                     sell_until = NULL
@@ -239,11 +250,18 @@ public class ListingRepository {
                 .update();
     }
 
-    public int markCompleted(long listingId) {
-        return jdbc.sql("""
+    // Both pickup paths hold the listing lock. A partial handoff must leave the other path open.
+    public void completeIfFulfilled(long listingId) {
+        jdbc.sql("""
                 UPDATE listings
                 SET status = 'COMPLETED'
                 WHERE id = ? AND status = 'OPEN'
+                  AND NOT EXISTS (SELECT 1 FROM customer_orders c
+                                  WHERE c.listing_id = listings.id AND c.status = 'RESERVED')
+                  AND ((mode = 'SELL' AND remaining_servings = 0)
+                       OR (mode = 'DONATE' AND EXISTS (
+                           SELECT 1 FROM donation_offers o
+                           WHERE o.listing_id = listings.id AND o.status = 'COLLECTED')))
                 """)
                 .param(listingId)
                 .update();
@@ -283,6 +301,10 @@ public class ListingRepository {
                 rs.getLong("provider_id"),
                 rs.getString("food_name"),
                 rs.getInt("servings"),
+                rs.getObject("original_price_inr", Integer.class),
+                rs.getTimestamp("prepared_at") == null ? null : rs.getTimestamp("prepared_at").toInstant(),
+                rs.getString("photo_data"),
+                rs.getBoolean("auto_donate"),
                 FoodType.valueOf(rs.getString("food_type")),
                 rs.getString("pickup_address"),
                 rs.getDouble("pickup_latitude"),
@@ -296,6 +318,7 @@ public class ListingRepository {
                 rs.getObject("discounted_price_inr", Integer.class),
                 rs.getObject("remaining_servings", Integer.class),
                 sellUntil == null ? null : sellUntil.toInstant(),
+                includeMatchedNgo && rs.getBoolean("has_reserved_orders"),
                 matchedNgo);
     }
 }

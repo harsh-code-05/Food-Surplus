@@ -29,6 +29,12 @@ public class ListingController {
         this.listingService = listingService;
     }
 
+    @PostMapping("/provider/ngos/nearby")
+    public List<com.foodsurplus.matching.DonationMatchingService.Choice> nearbyNgos(
+            @Valid @RequestBody CreateListingRequest request) {
+        return listingService.nearby(request);
+    }
+
     @PostMapping("/listings")
     @ResponseStatus(HttpStatus.CREATED)
     public ListingResponse createListing(

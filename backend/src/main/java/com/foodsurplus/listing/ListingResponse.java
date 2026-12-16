@@ -11,6 +11,10 @@ public record ListingResponse(
         Long providerId,
         String foodName,
         int servings,
+        Integer originalPriceInr,
+        Instant preparedAt,
+        String photoData,
+        boolean autoDonate,
         FoodType foodType,
         String pickupAddress,
         double pickupLatitude,
@@ -24,5 +28,6 @@ public record ListingResponse(
         Integer discountedPriceInr,
         Integer remainingServings,
         Instant sellUntil,
+        boolean hasReservedOrders,
         MatchedNgoSummary matchedNgo) {
 }

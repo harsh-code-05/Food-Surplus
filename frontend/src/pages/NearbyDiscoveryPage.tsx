@@ -393,8 +393,14 @@ export function NearbyDiscoveryPage() {
 
                 <div className="listing-card-body">
                   <div className="form-stack" style={{ gap: '14px' }}>
+                    {listing.photoData && <img loading="lazy" src={listing.photoData} alt={listing.foodName}
+                      style={{ width: '100%', height: 160, objectFit: 'cover', borderRadius: 12 }} />}
                     <h2 className="listing-food-name">{listing.foodName}</h2>
 
+                    {listing.originalPriceInr && <span><s>{formatInr(listing.originalPriceInr)}</s> ·
+                      <strong> {((1 - listing.discountedPriceInr / listing.originalPriceInr) * 100).toFixed(1)}% off</strong></span>}
+                    <small>{listing.preparedAt && <>Prepared {formatIstDateTime(listing.preparedAt)} · </>}
+                      Seller-declared safe until {formatIstDateTime(listing.safeTill)}</small>
                     <div className="listing-price-row">
                       <span className="listing-price">
                         {formatInr(listing.discountedPriceInr)}{' '}

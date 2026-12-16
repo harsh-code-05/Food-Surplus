@@ -7,6 +7,7 @@ import java.time.LocalTime;
  */
 public record NgoMatchCandidate(
         Long userId,
+        String organizationName,
         double latitude,
         double longitude,
         int maxServingsPerDonation,

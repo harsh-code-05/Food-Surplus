@@ -54,6 +54,11 @@ public class DonationMatchingService {
 
     @Transactional
     public Optional<DonationOfferRecord> dispatchNextOffer(ListingResponse listing) {
+        return dispatchNextOffer(listing, null);
+    }
+
+    @Transactional
+    public Optional<DonationOfferRecord> dispatchNextOffer(ListingResponse listing, Long preferredNgoId) {
         if (listing.mode() != ListingMode.DONATE || listing.status() != ListingStatus.OPEN) {
             return Optional.empty();
         }
@@ -74,8 +79,9 @@ public class DonationMatchingService {
         var topCandidate = ngoProfileRepository
                 .findEligibleMatchingCandidates(listing.id(), listing.servings())
                 .stream()
+                .filter(candidate -> preferredNgoId == null || preferredNgoId.equals(candidate.userId()))
                 .filter(candidate -> acceptsFoodType(candidate.acceptedFoodType(), listing.foodType()))
-                .filter(candidate -> hasPositivePickupOverlap(listing, candidate))
+                .filter(candidate -> hasPositivePickupOverlap(listing, candidate, now))
                 .map(candidate -> new RankedCandidate(
                         candidate.userId(),
                         GeoDistance.haversineKm(
@@ -93,6 +99,23 @@ public class DonationMatchingService {
                 OffsetDateTime.ofInstant(expiresAt, ZoneOffset.UTC)));
     }
 
+    public record Choice(long id, String name, double distanceKm) {}
+
+    public java.util.List<Choice> nearby(com.foodsurplus.listing.CreateListingRequest request) {
+        Instant now = clock.instant();
+        return ngoProfileRepository.findEligibleMatchingCandidates(0, request.servings()).stream()
+                .filter(c -> acceptsFoodType(c.acceptedFoodType(), request.foodType()))
+                .filter(c -> PickupWindowOverlap.compute(request.pickupStartAt().toInstant(),
+                        request.pickupEndAt().toInstant(), c.dailyPickupStart(), c.dailyPickupEnd())
+                        .filter(window -> window.end().isAfter(now)).isPresent())
+                .map(c -> new Choice(c.userId(), c.organizationName(),
+                        GeoDistance.haversineKm(request.pickupLatitude(), request.pickupLongitude(),
+                                c.latitude(), c.longitude())))
+                .filter(c -> c.distanceKm() <= properties.defaultRadiusKm())
+                .sorted(Comparator.comparingDouble(Choice::distanceKm))
+                .map(c -> new Choice(c.id(), c.name(), Math.round(c.distanceKm() * 10.0) / 10.0)).toList();
+    }
+
     private static boolean acceptsFoodType(String ngoAcceptedFoodType, FoodType listingFoodType) {
         if (ngoAcceptedFoodType == null || listingFoodType == null) {
             return false;
@@ -103,12 +126,12 @@ public class DonationMatchingService {
                 || listingFoodType.name().equals(normalized);
     }
 
-    private static boolean hasPositivePickupOverlap(ListingResponse listing, NgoMatchCandidate candidate) {
+    private static boolean hasPositivePickupOverlap(ListingResponse listing, NgoMatchCandidate candidate, Instant now) {
         return PickupWindowOverlap.compute(
                 listing.pickupStartAt(),
                 listing.pickupEndAt(),
                 candidate.dailyPickupStart(),
-                candidate.dailyPickupEnd()).isPresent();
+                candidate.dailyPickupEnd()).filter(window -> window.end().isAfter(now)).isPresent();
     }
 
     private record RankedCandidate(long ngoId, double distanceKm) {

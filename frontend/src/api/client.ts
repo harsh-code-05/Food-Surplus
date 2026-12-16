@@ -177,6 +177,12 @@ export const api = {
     return request<CustomerOrderResponse[]>('/customer/orders');
   },
 
+  nearbyNgos(payload: CreateListingRequest) {
+    return request<Array<{id: number; name: string; distanceKm: number}>>('/provider/ngos/nearby', {
+      method: 'POST', body: payload,
+    });
+  },
+
   createListing(payload: CreateListingRequest): Promise<ListingResponse> {
     return request<ListingResponse>('/listings', {
       method: 'POST',

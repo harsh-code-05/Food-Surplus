@@ -46,9 +46,17 @@ public class ListingService {
         this.clock = clock;
     }
 
+    public List<DonationMatchingService.Choice> nearby(CreateListingRequest request) {
+        return matchingService.nearby(request);
+    }
+
     @Transactional
     public ListingResponse createListing(long providerId, CreateListingRequest request) {
         Instant now = clock.instant();
+        if (request.preparedAt() != null && (request.preparedAt().toInstant().isAfter(now)
+                || request.preparedAt().toInstant().isAfter(request.pickupStartAt().toInstant()))) {
+            throw ApiException.badRequest("Preparation must be in the past and no later than pickup start");
+        }
         if (!request.pickupEndAt().toInstant().isAfter(now)) {
             throw ApiException.badRequest("pickupEndAt must be in the future");
         }
@@ -58,7 +66,10 @@ public class ListingService {
 
         ListingResponse created = repository.insert(providerId, request);
         if (created.mode() == ListingMode.DONATE) {
-            matchingService.dispatchNextOffer(created);
+            var offer = matchingService.dispatchNextOffer(created, request.preferredNgoId());
+            if (request.preferredNgoId() != null && offer.isEmpty()) {
+                throw ApiException.conflict("Selected NGO is unavailable. Refresh nearby NGOs or choose automatic matching.");
+            }
         }
         return created;
     }
@@ -123,9 +134,7 @@ public class ListingService {
         if (offerRepository.markCollected(offer.id(), collectedAt) != 1) {
             throw ApiException.conflict("Offer is no longer ACCEPTED");
         }
-        if (repository.markCompleted(listingId) != 1) {
-            throw ApiException.conflict("Listing is no longer OPEN");
-        }
+        repository.completeIfFulfilled(listingId);
         return repository.findById(listingId)
                 .orElseThrow(() -> ApiException.notFound("Listing not found"));
     }

@@ -36,6 +36,10 @@ export interface GoogleAuthRequest {
 }
 
 export interface NearbyListingResponse {
+  originalPriceInr: number | null;
+  preparedAt: string | null;
+  photoData: string | null;
+  safeTill: string;
   listingId: number;
   restaurantName: string;
   foodName: string;
@@ -49,6 +53,11 @@ export interface NearbyListingResponse {
 }
 
 export interface CreateListingRequest {
+  preparedAt?: string;
+  originalPriceInr?: number;
+  photoData?: string;
+  autoDonate?: boolean;
+  preferredNgoId?: number;
   foodName: string;
   servings: number;
   foodType: FoodType;
@@ -76,6 +85,10 @@ export interface MatchedNgoSummary {
 }
 
 export interface ListingResponse {
+  originalPriceInr: number | null;
+  preparedAt: string | null;
+  photoData: string | null;
+  autoDonate: boolean;
   id: number;
   providerId: number;
   foodName: string;
@@ -93,6 +106,7 @@ export interface ListingResponse {
   discountedPriceInr: number | null;
   remainingServings: number | null;
   sellUntil: string | null;
+  hasReservedOrders: boolean;
   matchedNgo: MatchedNgoSummary | null;
 }
 

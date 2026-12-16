@@ -28,13 +28,54 @@ public record CreateListingRequest(
         @NotNull OffsetDateTime safeTill,
         ListingMode mode,
         Integer discountedPriceInr,
-        OffsetDateTime sellUntil) {
+        OffsetDateTime sellUntil,
+        Integer originalPriceInr,
+        OffsetDateTime preparedAt,
+        Boolean autoDonate,
+        @Positive Long preferredNgoId,
+        @Size(max = 100000) String photoData) {
+
+    public CreateListingRequest(String name, Integer count, FoodType type, String address,
+            Double lat, Double lng, OffsetDateTime start, OffsetDateTime end, OffsetDateTime safe,
+            ListingMode mode, Integer price, OffsetDateTime until) {
+        this(name, count, type, address, lat, lng, start, end, safe, mode, price, until,
+                null, null, null, null, null);
+    }
+
+    @AssertTrue(message = "Original price must exceed the discounted price for a sale")
+    public boolean isOriginalPriceValid() {
+        return originalPriceInr == null || (mode == ListingMode.SELL && discountedPriceInr != null
+                && originalPriceInr > discountedPriceInr);
+    }
+
+    @AssertTrue(message = "Choose an NGO only for a direct donation")
+    public boolean isNgoSelectionValid() {
+        return preferredNgoId == null || mode == ListingMode.DONATE;
+    }
+
+    @AssertTrue(message = "Upload a JPEG thumbnail up to 640 x 640")
+    public boolean isPhotoValid() {
+        if (photoData == null) return true;
+        String prefix = "data:image/jpeg;base64,";
+        if (photoData.length() > 100000 || !photoData.startsWith(prefix)) return false;
+        var reader = javax.imageio.ImageIO.getImageReadersByFormatName("JPEG").next();
+        try (var input = new javax.imageio.stream.MemoryCacheImageInputStream(
+                new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(photoData.substring(prefix.length()))))) {
+            reader.setInput(input);
+            return reader.getWidth(0) <= 640 && reader.getHeight(0) <= 640 && reader.read(0) != null;
+        } catch (java.io.IOException | IllegalArgumentException ex) {
+            return false;
+        } finally {
+            reader.dispose();
+        }
+    }
 
     private static final ZoneId PHASE1_PICKUP_ZONE = ZoneId.of("Asia/Kolkata");
 
     public CreateListingRequest {
         foodName = foodName == null ? null : foodName.trim();
         pickupAddress = pickupAddress == null ? null : pickupAddress.trim();
+        autoDonate = autoDonate == null || autoDonate;
         mode = mode == null ? ListingMode.DONATE : mode;
     }
 

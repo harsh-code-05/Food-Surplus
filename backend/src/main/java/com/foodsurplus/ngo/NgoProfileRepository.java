@@ -140,7 +140,7 @@ public class NgoProfileRepository {
      */
     public List<NgoMatchCandidate> findEligibleMatchingCandidates(long listingId, int requiredServings) {
         return jdbc.sql("""
-                SELECT n.user_id, n.latitude, n.longitude, n.max_servings_per_donation,
+                SELECT n.user_id, (SELECT display_name FROM users WHERE id = n.user_id) AS org_name, n.latitude, n.longitude, n.max_servings_per_donation,
                        n.accepted_food_type, n.daily_pickup_start, n.daily_pickup_end
                 FROM ngo_profiles n
                 WHERE n.verification_status = 'APPROVED'
@@ -154,6 +154,7 @@ public class NgoProfileRepository {
                 .params(requiredServings, listingId)
                 .query((rs, rowNum) -> new NgoMatchCandidate(
                         rs.getLong("user_id"),
+                        rs.getString("org_name"),
                         rs.getDouble("latitude"),
                         rs.getDouble("longitude"),
                         rs.getInt("max_servings_per_donation"),

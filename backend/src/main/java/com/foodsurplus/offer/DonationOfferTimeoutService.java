@@ -139,7 +139,7 @@ public class DonationOfferTimeoutService {
         }
 
         Instant minViableEnd = now.plusSeconds(matchingProperties.minDonateFallbackMinutes() * 60L);
-        if (listing.remainingServings() != null
+        if (listing.autoDonate() && listing.remainingServings() != null
                 && listing.remainingServings() > 0
                 && !minViableEnd.isAfter(listing.pickupEndAt())) {
             var converted = listingRepository.convertSellToDonate(listing.id());

@@ -106,10 +106,7 @@ public class CustomerOrderService {
             throw ApiException.conflict("Order is no longer RESERVED");
         }
 
-        if (Integer.valueOf(0).equals(listing.remainingServings())
-                && !orderRepository.hasReservedOrdersForListing(listingId)) {
-            listingRepository.markCompleted(listingId);
-        }
+        listingRepository.completeIfFulfilled(listingId);
 
         return orderRepository.findResponseById(order.id())
                 .orElseThrow(() -> ApiException.notFound("Order not found"));
