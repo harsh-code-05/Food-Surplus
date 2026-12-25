@@ -19,8 +19,14 @@ export function KitchenProfile({ location, address, usePickup }) {
       .then((data) => {
         if (active) setSaved(data);
       })
-      .catch(() => {
-        if (active) setMessage('Unable to load kitchen details.');
+      .catch((error) => {
+        if (active) {
+          setMessage(
+            error instanceof Error && error.message
+              ? error.message
+              : 'Unable to load kitchen details.',
+          );
+        }
       });
     return () => {
       active = false;

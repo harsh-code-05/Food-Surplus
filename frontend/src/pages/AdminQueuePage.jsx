@@ -30,6 +30,7 @@ function statusBadgeClass(status) {
 export function AdminQueuePage() {
   const [term, setTerm] = useState('');
   const [impact, setImpact] = useState(null);
+  const [impactError, setImpactError] = useState(null);
   const [statusFilter, setStatusFilter] = useState('PENDING');
   const [ngos, setNgos] = useState([]);
   const [counts, setCounts] = useState({
@@ -49,11 +50,24 @@ export function AdminQueuePage() {
     const requestId = ++fetchQueueRequestIdRef.current;
     setIsLoading(true);
     setError(null);
+    setImpactError(null);
     try {
-      const [allProfiles, totals] = await Promise.all([api.getAdminNgos(), api.impact().catch(() => null)]);
+      const [allProfiles, totalsResult] = await Promise.all([
+        api.getAdminNgos(),
+        api.impact().then(
+          (value) => ({ ok: true, value }),
+          (reason) => ({ ok: false, reason }),
+        ),
+      ]);
       if (fetchQueueRequestIdRef.current !== requestId) return;
       setNgos(allProfiles.filter((n) => n.verificationStatus === targetStatus));
-      setImpact(totals);
+      if (totalsResult.ok) {
+        setImpact(totalsResult.value);
+        setImpactError(null);
+      } else {
+        setImpact(null);
+        setImpactError(formatApiError(totalsResult.reason, 'Unable to load platform impact summary.'));
+      }
       const nextCounts = {
         PENDING: 0,
         APPROVED: 0,
@@ -196,6 +210,12 @@ export function AdminQueuePage() {
       {error && (
         <div className="alert alert-error" role="alert" style={{ marginBottom: '20px' }}>
           {error}
+        </div>
+      )}
+
+      {impactError && (
+        <div className="alert alert-error" role="alert" style={{ marginBottom: '20px' }}>
+          {impactError}
         </div>
       )}
 

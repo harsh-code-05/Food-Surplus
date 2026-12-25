@@ -45,7 +45,12 @@ function AppShell() {
                 user ? <Navigate to={getHomeRouteForRole(user.role)} replace /> : <LoginPage />
               }
             />
-            <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/register"
+              element={
+                user ? <Navigate to={getHomeRouteForRole(user.role)} replace /> : <RegisterPage />
+              }
+            />
             <Route
               path="/orders"
               element={

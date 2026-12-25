@@ -147,6 +147,7 @@ public class CustomerOrderRepository {
     }
 
     private static CustomerOrderResponse mapResponse(ResultSet rs, int rowNum) throws SQLException {
+        OffsetDateTime cancelUntil = rs.getObject("cancel_until", OffsetDateTime.class);
         OffsetDateTime pickedUpAt = rs.getObject("picked_up_at", OffsetDateTime.class);
         return new CustomerOrderResponse(
                 rs.getLong("order_id"),
@@ -160,7 +161,7 @@ public class CustomerOrderRepository {
                 rs.getString("pickup_address"),
                 rs.getObject("pickup_start_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("pickup_end_at", OffsetDateTime.class).toInstant(),
-                rs.getTimestamp("cancel_until") == null ? null : rs.getTimestamp("cancel_until").toInstant(),
+                cancelUntil == null ? null : cancelUntil.toInstant(),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                 pickedUpAt == null ? null : pickedUpAt.toInstant());
     }
