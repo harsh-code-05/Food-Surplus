@@ -36,7 +36,7 @@ import {
 } from '../utils/format';
 import { reverseGeocodeNominatim } from '../utils/nominatim';
 
-const RADIUS_OPTIONS = [3, 5, 10, 15];
+const FIXED_RADIUS_KM = 15;
 
 function formatGeolocationError(geoErr) {
   switch (geoErr.code) {
@@ -62,7 +62,6 @@ export function NearbyDiscoveryPage() {
   const [selectedLocation, setSelectedLocation] = useState(() =>
     getInitialLocation(CUSTOMER_LOCATION_STORAGE_KEY),
   );
-  const [radiusKm, setRadiusKm] = useState(15);
   const [isLocating, setIsLocating] = useState(false);
   const locationRequestIdRef = useRef(0);
 
@@ -83,14 +82,10 @@ export function NearbyDiscoveryPage() {
 
   const fetchNearby = useCallback(async () => {
     const requestId = ++fetchNearbyRequestIdRef.current;
-    if (
-      !isValidLocationCoords(selectedLocation.latitude, selectedLocation.longitude) ||
-      !Number.isFinite(radiusKm) ||
-      radiusKm <= 0
-    ) {
+    if (!isValidLocationCoords(selectedLocation.latitude, selectedLocation.longitude)) {
       setListings([]);
       setIsLoading(false);
-      setError('Select a valid location and search radius.');
+      setError('Select a valid location.');
       return;
     }
 
@@ -100,11 +95,11 @@ export function NearbyDiscoveryPage() {
       const results = await api.getNearbyListings(
         selectedLocation.latitude,
         selectedLocation.longitude,
-        radiusKm,
+        FIXED_RADIUS_KM,
       );
       if (fetchNearbyRequestIdRef.current !== requestId) return;
       const strictlyWithinRadius = results.filter(
-        (item) => Number.isFinite(item.distanceKm) && item.distanceKm <= radiusKm,
+        (item) => Number.isFinite(item.distanceKm) && item.distanceKm <= FIXED_RADIUS_KM,
       );
       setListings(strictlyWithinRadius);
       setNowMs(Date.now());
@@ -126,7 +121,7 @@ export function NearbyDiscoveryPage() {
         setIsLoading(false);
       }
     }
-  }, [selectedLocation.latitude, selectedLocation.longitude, radiusKm]);
+  }, [selectedLocation.latitude, selectedLocation.longitude]);
 
   useEffect(() => {
     void fetchNearby();
@@ -246,21 +241,37 @@ export function NearbyDiscoveryPage() {
     }
   }
 
+  const secondaryCta = !user
+    ? { to: '/register', label: 'Partner your kitchen' }
+    : user.role === 'PROVIDER'
+      ? { to: '/provider', label: 'Provider Dashboard' }
+      : user.role === 'NGO'
+        ? { to: '/ngo', label: 'NGO Offers' }
+        : user.role === 'ADMIN'
+          ? { to: '/admin', label: 'Admin Queue' }
+          : { to: '/orders', label: 'My Orders' };
+
+  function handleFocusAreaSearch() {
+    const searchSection = document.getElementById('nearby-meals-search');
+    const searchInput = searchSection?.querySelector('input');
+    if (searchInput) {
+      const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      searchSection.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
+      searchInput.focus({ preventScroll: true });
+    }
+  }
+
   return (
     <div>
-      <header className="page-header market-heading">
-        <span className="page-eyebrow">
-          <Leaf size={13} strokeWidth={2.2} aria-hidden="true" />
-          <span>Neighbourhood pickup</span>
-        </span>
+      <header className="page-header market-heading market-heading-compact">
         <h1 className="page-title">What’s cooking nearby?</h1>
         <p className="page-subtitle">
-          Reserve a discounted meal. Pay at the counter and show your pickup code.
+          Reserve a discounted meal. Pay at the counter and show your 6-character pickup code.
         </p>
       </header>
 
-      <section className="location-bar" aria-label="Location and search radius">
-        <div className="discovery-search-row">
+      <section id="nearby-meals-search" className="location-bar" aria-label="Search location">
+        <div className="discovery-search-row discovery-search-row-fixed">
           <AreaSearchInput
             placeholder="Search area, landmark, or city..."
             ariaLabel="Search area, landmark, or city"
@@ -268,45 +279,26 @@ export function NearbyDiscoveryPage() {
             onError={setLocationError}
           />
 
-          <div className="location-controls">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleUseMyLocation}
-              disabled={isLocating}
-            >
-              {isLocating ? (
-                <Loader2 size={14} className="spin" aria-hidden="true" />
-              ) : (
-                <LocateFixed size={14} strokeWidth={2.1} aria-hidden="true" />
-              )}
-              <span>{isLocating ? 'Locating...' : 'Use my current location'}</span>
-            </button>
-
-            <label className="radius-field">
-              <span>Radius</span>
-              <select
-                className="radius-select"
-                aria-label="Search radius"
-                value={radiusKm}
-                onChange={(e) => setRadiusKm(Number(e.target.value))}
-              >
-                {RADIUS_OPTIONS.map((km) => (
-                  <option key={km} value={km}>
-                    {km} km
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <button
+            type="button"
+            className="btn btn-secondary nearby-locate-btn"
+            onClick={handleUseMyLocation}
+            disabled={isLocating}
+          >
+            {isLocating ? (
+              <Loader2 size={15} className="spin" aria-hidden="true" />
+            ) : (
+              <LocateFixed size={15} strokeWidth={2.1} aria-hidden="true" />
+            )}
+            <span>{isLocating ? 'Locating...' : 'Use my current location'}</span>
+          </button>
         </div>
 
         <div className="location-meta">
           <span>
-            Searching within <strong className="tabular-nums">{radiusKm} km</strong> of{' '}
-            <strong>{selectedLocation.label}</strong>
+            Showing surplus meals near <strong>{selectedLocation.label}</strong>
           </span>
-          {!isLoading && (
+          {!isLoading && total > 0 && (
             <strong className="tabular-nums">
               <span role="status">
                 {matches.length} of {total} nearby meals
@@ -462,14 +454,41 @@ export function NearbyDiscoveryPage() {
           <p>Try a higher budget or reset the filters to see all nearby meals.</p>
         </div>
       ) : total === 0 ? (
-        <div className="card empty-state">
+        <div className="card empty-state" role="status">
           <div className="empty-icon-circle" aria-hidden="true">
-            <UtensilsCrossed size={24} strokeWidth={1.8} />
+            <UtensilsCrossed size={22} strokeWidth={1.8} />
           </div>
-          <h2 className="empty-title">No surplus meals nearby right now</h2>
+          <h2 className="empty-title">
+            {selectedLocation.label
+              ? `No surplus meals listed near ${selectedLocation.label} yet`
+              : 'No surplus meals nearby right now'}
+          </h2>
           <p className="empty-subtitle">
-            Partner kitchens post active sell windows throughout the day. Try expanding your radius, searching another area, or tapping Use my current location above.
+            Partner kitchens post active sell windows throughout the day. Try searching another area
+            or switching to your current location.
           </p>
+          <div className="empty-actions">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleFocusAreaSearch}
+            >
+              Search another area
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleUseMyLocation}
+              disabled={isLocating}
+            >
+              {isLocating ? (
+                <Loader2 size={14} className="spin" aria-hidden="true" />
+              ) : (
+                <LocateFixed size={14} strokeWidth={2.1} aria-hidden="true" />
+              )}
+              <span>{isLocating ? 'Locating...' : 'Use my current location'}</span>
+            </button>
+          </div>
         </div>
       ) : (
         <div className="listings-grid">
@@ -494,10 +513,6 @@ export function NearbyDiscoveryPage() {
                   </div>
 
                   <div className="listing-strip-right">
-                    <span className="distance-pill">
-                      <MapPin size={11} strokeWidth={2.2} aria-hidden="true" />
-                      <span>{listing.distanceKm.toFixed(1)} km away</span>
-                    </span>
                     <DietBadge foodType={listing.foodType} />
                   </div>
                 </div>

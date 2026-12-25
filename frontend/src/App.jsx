@@ -3,7 +3,7 @@ import { GoogleOAuthProvider } from '@react-oauth/google';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, getHomeRouteForRole, useAuth } from './context/AuthContext';
 import { AdminQueuePage } from './pages/AdminQueuePage';
 import { CustomerOrdersPage } from './pages/CustomerOrdersPage';
 import { LoginPage } from './pages/LoginPage';
@@ -22,7 +22,9 @@ const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 
 function AppShell() {
   const { pathname } = useLocation();
-  const isSplitAuth = pathname === '/login' || pathname === '/register';
+  const { user } = useAuth();
+  const isSplitAuth =
+    pathname === '/login' || pathname === '/register' || (pathname === '/' && !user);
 
   return (
     <div className="app-shell">
@@ -30,8 +32,19 @@ function AppShell() {
       <main className={isSplitAuth ? 'auth-main' : 'app-main'}>
         <Suspense fallback={<p role="status">Loading dashboard…</p>}>
           <Routes>
-            <Route path="/" element={<NearbyDiscoveryPage />} />
-            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/"
+              element={
+                user ? <Navigate to={getHomeRouteForRole(user.role)} replace /> : <LoginPage />
+              }
+            />
+            <Route path="/nearby" element={<NearbyDiscoveryPage />} />
+            <Route
+              path="/login"
+              element={
+                user ? <Navigate to={getHomeRouteForRole(user.role)} replace /> : <LoginPage />
+              }
+            />
             <Route path="/register" element={<RegisterPage />} />
             <Route
               path="/orders"

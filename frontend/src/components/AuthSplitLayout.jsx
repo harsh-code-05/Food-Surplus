@@ -14,7 +14,7 @@ const EDITORIAL_FEATURES = [
   },
   {
     icon: MapPin,
-    title: 'Neighborhood Pickup',
+    title: 'Neighbourhood Pickup',
     description: 'Customers reserve nearby meals and collect using an instant 6-character code.',
   },
 ];

@@ -26,7 +26,7 @@ export function getHomeRouteForRole(role) {
       return '/admin';
     case 'CUSTOMER':
     default:
-      return '/';
+      return '/nearby';
   }
 }
 

@@ -1,5 +1,5 @@
 import { LogOut } from 'lucide-react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { getHomeRouteForRole, useAuth } from '../context/AuthContext';
 import { BrandMark } from './BrandMark';
 
@@ -16,17 +16,19 @@ function getInitials(displayName) {
 export function Navbar() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   function handleLogout() {
     logout();
     navigate('/');
   }
 
+  const isAuthEntry = !user && (pathname === '/' || pathname === '/login');
   const brandTarget = user ? getHomeRouteForRole(user.role) : '/';
 
   return (
     <header className="navbar">
-      <div className="navbar-inner">
+      <div className={isAuthEntry ? 'navbar-inner navbar-inner-split' : 'navbar-inner'}>
         <div className="navbar-left">
           <Link to={brandTarget} className="brand">
             <BrandMark variant="pine" size={30} />
@@ -34,10 +36,9 @@ export function Navbar() {
           </Link>
 
           <nav className="nav-links" aria-label="Primary navigation">
-            {(!user || user.role === 'CUSTOMER') && (
+            {((!user && !isAuthEntry) || user?.role === 'CUSTOMER') && (
               <NavLink
-                to="/"
-                end
+                to="/nearby"
                 className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
               >
                 Nearby Food
@@ -98,7 +99,7 @@ export function Navbar() {
                 <span>Sign out</span>
               </button>
             </>
-          ) : (
+          ) : pathname !== '/' && pathname !== '/login' ? (
             <>
               <Link to="/login" className="btn btn-ghost btn-sm">
                 Sign in
@@ -107,7 +108,7 @@ export function Navbar() {
                 Get started
               </Link>
             </>
-          )}
+          ) : null}
         </div>
       </div>
     </header>
