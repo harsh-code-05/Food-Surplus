@@ -40,7 +40,7 @@ public class DonationOfferRepository {
                    l.pickup_longitude,
                    n.latitude AS ngo_latitude,
                    n.longitude AS ngo_longitude,
-                   p.display_name AS provider_display_name,
+                   COALESCE(p.kitchen_name, p.display_name) AS provider_display_name,
                    p.email AS provider_email,
                    p.phone AS provider_phone
             FROM donation_offers o

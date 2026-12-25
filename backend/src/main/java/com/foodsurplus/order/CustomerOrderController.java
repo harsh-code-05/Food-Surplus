@@ -34,6 +34,11 @@ public class CustomerOrderController {
         return orderService.reserveOrder(AuthenticatedUser.extractUserId(authentication), request);
     }
 
+    @PostMapping("/customer/orders/{id}/cancel")
+    public CustomerOrderResponse cancel(JwtAuthenticationToken auth, @PathVariable long id) {
+        return orderService.cancel(AuthenticatedUser.extractUserId(auth), id);
+    }
+
     @GetMapping("/customer/orders")
     public List<CustomerOrderResponse> listOwnOrders(JwtAuthenticationToken authentication) {
         return orderService.listOwnOrders(AuthenticatedUser.extractUserId(authentication));

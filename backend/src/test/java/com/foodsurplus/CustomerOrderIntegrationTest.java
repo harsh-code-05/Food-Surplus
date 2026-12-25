@@ -392,6 +392,29 @@ class CustomerOrderIntegrationTest {
         assertNotNull(CustomerOrderStatus.RESERVED);
     }
 
+    @Test
+    void cancellationRequiresOwnershipAndRestoresStockExactlyOnceBeforeSaleEnds() throws Exception {
+        var seller = createAndLoginUser(UserRole.PROVIDER, "Cafe");
+        var buyer = createAndLoginUser(UserRole.CUSTOMER, "Customer");
+        var other = createAndLoginUser(UserRole.CUSTOMER, "Other");
+        var day = LocalDate.now(IST).plusDays(1);
+        when(clock.instant()).thenReturn(day.atTime(10,0).atZone(IST).toInstant());
+        var listing = createSellListing(seller.token(), "Idli", 5, 40, "Main Road", day, 10, 12, 15, 16);
+        var order = reserve(buyer.token(), listing.id(), 3);
+        String path = "/customer/orders/" + order.orderId() + "/cancel";
+        mockMvc.perform(post(path).header("Authorization","Bearer "+other.token())).andExpect(status().isNotFound());
+        mockMvc.perform(post(path).header("Authorization","Bearer "+seller.token())).andExpect(status().isForbidden());
+        mockMvc.perform(post(path).header("Authorization","Bearer "+buyer.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+        mockMvc.perform(post(path).header("Authorization","Bearer "+buyer.token())).andExpect(status().isConflict());
+        assertEquals(5, fetchProviderListings(seller.token())[0].remainingServings());
+        var second = reserve(buyer.token(), listing.id(), 5);
+        when(clock.instant()).thenReturn(day.atTime(12,0).atZone(IST).toInstant());
+        mockMvc.perform(post("/customer/orders/"+second.orderId()+"/cancel")
+                .header("Authorization","Bearer "+buyer.token())).andExpect(status().isConflict());
+        assertEquals(0, fetchProviderListings(seller.token())[0].remainingServings());
+    }
+
     private CustomerOrderResponse reserve(String customerToken, long listingId, int servings) throws Exception {
         String json = mockMvc.perform(post("/customer/orders")
                         .header("Authorization", "Bearer " + customerToken)

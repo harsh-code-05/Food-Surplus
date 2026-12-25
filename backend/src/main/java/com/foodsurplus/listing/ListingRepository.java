@@ -133,7 +133,7 @@ public class ListingRepository {
         return jdbc.sql("""
                 WITH nearby_candidates AS (
                     SELECT l.id AS listing_id,
-                           u.display_name AS restaurant_name,
+                           COALESCE(u.kitchen_name, u.display_name) AS restaurant_name,
                            l.food_name,
                            l.food_type,
                            l.original_price_inr, l.prepared_at, l.photo_data, l.safe_till,
@@ -235,6 +235,13 @@ public class ListingRepository {
                 .param(listingId)
                 .query(BASE_LISTING_ROW_MAPPER)
                 .optional();
+    }
+
+    public int restoreServings(long id, int quantity) {
+        return jdbc.sql("""
+                UPDATE listings SET remaining_servings=remaining_servings+?
+                WHERE id=? AND mode='SELL' AND status='OPEN' AND remaining_servings <= servings-?
+                """).params(quantity, id, quantity).update();
     }
 
     public int decrementRemainingServings(long listingId, int requestedServings) {

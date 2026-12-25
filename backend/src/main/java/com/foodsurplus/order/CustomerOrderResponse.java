@@ -17,6 +17,7 @@ public record CustomerOrderResponse(
         String pickupAddress,
         Instant pickupStartAt,
         Instant pickupEndAt,
+        Instant cancelUntil,
         Instant createdAt,
         Instant pickedUpAt) {
 }

@@ -130,6 +130,9 @@ public class ListingService {
             throw ApiException.badRequest("Invalid pickup code");
         }
 
+        if (!clock.instant().isBefore(listing.pickupEndAt())) {
+            throw ApiException.conflict("Pickup window has ended");
+        }
         OffsetDateTime collectedAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         if (offerRepository.markCollected(offer.id(), collectedAt) != 1) {
             throw ApiException.conflict("Offer is no longer ACCEPTED");

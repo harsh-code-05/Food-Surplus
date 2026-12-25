@@ -84,6 +84,26 @@ public class CustomerOrderService {
     }
 
     @Transactional
+    public CustomerOrderResponse cancel(long customerId, long orderId) {
+        var order = orderRepository.ownedOrder(orderId, customerId)
+                .orElseThrow(() -> ApiException.notFound("Order not found"));
+        // Booking, fallback and collection all serialize on this same listing row.
+        var listing = listingRepository.findByIdForUpdate(order.listingId())
+                .orElseThrow(() -> ApiException.notFound("Listing not found"));
+        if (listing.status() != ListingStatus.OPEN || listing.mode() != ListingMode.SELL
+                || !clock.instant().isBefore(listing.sellUntil())) {
+            throw ApiException.conflict("The cancellation window has closed");
+        }
+        if (orderRepository.cancel(orderId, customerId) != 1) {
+            throw ApiException.conflict("Only a reserved order can be cancelled");
+        }
+        if (listingRepository.restoreServings(listing.id(), order.servings()) != 1) {
+            throw ApiException.conflict("Could not restore servings");
+        }
+        return orderRepository.findResponseById(orderId).orElseThrow();
+    }
+
+    @Transactional
     public CustomerOrderResponse verifyPickup(long listingId, long providerId, VerifyPickupRequest request) {
         ListingResponse listing = listingRepository.findByIdForUpdate(listingId)
                 .orElseThrow(() -> ApiException.notFound("Listing not found"));
@@ -101,6 +121,9 @@ public class CustomerOrderService {
             throw ApiException.conflict("Order is already " + order.status());
         }
 
+        if (!clock.instant().isBefore(listing.pickupEndAt())) {
+            throw ApiException.conflict("Pickup window has ended");
+        }
         OffsetDateTime pickedUpAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         if (orderRepository.markPickedUp(order.id(), pickedUpAt) != 1) {
             throw ApiException.conflict("Order is no longer RESERVED");

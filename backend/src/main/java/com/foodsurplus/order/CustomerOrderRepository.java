@@ -20,7 +20,7 @@ public class CustomerOrderRepository {
             SELECT o.id AS order_id,
                    o.listing_id,
                    l.food_name,
-                   p.display_name AS restaurant_name,
+                   COALESCE(p.kitchen_name, p.display_name) AS restaurant_name,
                    o.servings,
                    o.total_price_inr,
                    o.pickup_code,
@@ -28,6 +28,8 @@ public class CustomerOrderRepository {
                    l.pickup_address,
                    l.pickup_start_at,
                    l.pickup_end_at,
+                   CASE WHEN o.status='RESERVED' AND l.status='OPEN' AND l.mode='SELL'
+                        THEN l.sell_until END AS cancel_until,
                    o.created_at,
                    o.picked_up_at
             FROM customer_orders o
@@ -78,6 +80,16 @@ public class CustomerOrderRepository {
                 .params(listingId, pickupCode)
                 .query(RECORD_MAPPER)
                 .optional();
+    }
+
+    public Optional<CustomerOrderRecord> ownedOrder(long id, long customerId) {
+        return jdbc.sql("SELECT * FROM customer_orders WHERE id=? AND customer_id=?")
+                .params(id, customerId).query(RECORD_MAPPER).optional();
+    }
+
+    public int cancel(long id, long customerId) {
+        return jdbc.sql("UPDATE customer_orders SET status='CANCELLED' WHERE id=? AND customer_id=? AND status='RESERVED'")
+                .params(id, customerId).update();
     }
 
     public int markPickedUp(long orderId, OffsetDateTime pickedUpAt) {
@@ -148,6 +160,7 @@ public class CustomerOrderRepository {
                 rs.getString("pickup_address"),
                 rs.getObject("pickup_start_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("pickup_end_at", OffsetDateTime.class).toInstant(),
+                rs.getTimestamp("cancel_until") == null ? null : rs.getTimestamp("cancel_until").toInstant(),
                 rs.getObject("created_at", OffsetDateTime.class).toInstant(),
                 pickedUpAt == null ? null : pickedUpAt.toInstant());
     }
