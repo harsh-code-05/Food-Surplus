@@ -3,7 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { getHomeRouteForRole, useAuth } from '../context/AuthContext';
 import { BrandMark } from './BrandMark';
 
-function getInitials(displayName: string): string {
+function getInitials(displayName) {
   const parts = displayName
     .trim()
     .split(/\s+/)

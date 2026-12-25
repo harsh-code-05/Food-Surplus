@@ -5,7 +5,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  type ReactNode,
 } from 'react';
 import {
   api,
@@ -14,20 +13,10 @@ import {
   registerUnauthorizedHandler,
   setStoredToken,
 } from '../api/client';
-import type { PublicRegisterRole, RegisterRequest, UserResponse, UserRole } from '../types/api';
 
-interface AuthContextValue {
-  user: UserResponse | null;
-  isLoading: boolean;
-  login: (email: string, password: string) => Promise<UserResponse>;
-  loginWithGoogle: (idToken: string, role?: PublicRegisterRole) => Promise<UserResponse>;
-  register: (payload: RegisterRequest) => Promise<UserResponse>;
-  logout: () => void;
-}
+const AuthContext = createContext(null);
 
-const AuthContext = createContext<AuthContextValue | null>(null);
-
-export function getHomeRouteForRole(role: UserRole): string {
+export function getHomeRouteForRole(role) {
   switch (role) {
     case 'PROVIDER':
       return '/provider';
@@ -41,9 +30,9 @@ export function getHomeRouteForRole(role: UserRole): string {
   }
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<UserResponse | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredToken()));
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [isLoading, setIsLoading] = useState(() => Boolean(getStoredToken()));
 
   const logout = useCallback(() => {
     clearStoredToken();
@@ -88,14 +77,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email, password) => {
     const response = await api.login(email, password);
     setStoredToken(response.accessToken);
     setUser(response.user);
     return response.user;
   }, []);
 
-  const loginWithGoogle = useCallback(async (idToken: string, role?: PublicRegisterRole) => {
+  const loginWithGoogle = useCallback(async (idToken, role) => {
     const response = await api.googleAuth(idToken, role);
     setStoredToken(response.accessToken);
     setUser(response.user);
@@ -103,14 +92,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(
-    async (payload: RegisterRequest) => {
+    async (payload) => {
       await api.register(payload);
       return login(payload.email, payload.password);
     },
     [login],
   );
 
-  const value = useMemo<AuthContextValue>(
+  const value = useMemo(
     () => ({
       user,
       isLoading,
@@ -125,7 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-export function useAuth(): AuthContextValue {
+export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) {
     throw new Error('useAuth must be used inside AuthProvider');

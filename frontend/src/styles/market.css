@@ -1,0 +1,135 @@
+/* One typographic system across the market, kitchen and collection desk. */
+:root {
+  --color-bg:#faf9f5;
+  --color-text:#192c25;
+  --color-accent:#124837;
+  --color-border:#dcded4;
+  --color-surface-warm:#f5f4ec;
+  --paper:#fffefa;
+  --rust:#9b391e;
+  --headline: Georgia, 'Times New Roman', serif;
+  --shadow-float:0 3px 12px #20322208;
+  --radius-xl:14px;
+}
+.navbar {background:var(--paper);backdrop-filter:none}
+.navbar .brand {font: bold 24px/1 var(--headline);letter-spacing:-1px}
+.brand-mark {border-radius:50%;transform:rotate(-6deg)}
+.nav-link,.btn,.input,.radius-select,.meal-search .input {border-radius:8px}
+.page-title,.listing-food-name,.auth-editorial-headline,.empty-title,.order-title {
+  font-family:var(--headline);letter-spacing:-.035em;color:#163e31
+}
+.auth-editorial .auth-editorial-headline {color:white}
+.auth-editorial {background:#143d30}
+.page-title {font-size:clamp(32px,3.4vw,47px);font-weight:normal}
+.market-heading .page-title {font-size:clamp(38px,4.6vw,62px)}
+.market-heading {margin:4px 0 24px;gap:6px}
+.page-eyebrow {font-size:11px;letter-spacing:.16em;color:var(--rust)}
+.market-heading .page-eyebrow svg {display:none}
+.market-heading .page-eyebrow:before {content:"";width:30px;border-top:2px solid}
+.page-subtitle {font-size:15px;line-height:1.5}
+.card,.kitchen-profile,.location-bar {border:1px solid var(--color-border);border-radius:13px;box-shadow:none}
+.location-bar {padding:16px 18px;margin:0 0 18px;background:#f0f2e8}
+.app-main .meal-search {border:none;border-radius:0;padding:0 0 20px;border-bottom:1px solid var(--color-border);background:none}
+.meal-search label,.queue-search,.kitchen-profile label {font-weight:600;font-size:13px}
+.meal-search .input {background:white}
+.meal-photo {display:block;width:100%;aspect-ratio:2.05;object-fit:cover}
+.listing-card-strip {background:var(--paper);padding:14px 18px;flex-wrap:wrap}
+.listing-strip-kitchen {color:var(--color-accent)}
+.listing-strip-right {flex-wrap:wrap}
+.listing-card .distance-pill {background:transparent;padding:0;border:none}
+.listing-food-name,.order-title {font-size:26px;line-height:1.14;font-weight:normal;overflow-wrap:anywhere}
+.listing-card small,.kitchen-profile p,.quiet,.pickup-pass-stub small {font-size:13px;line-height:1.5;color:var(--color-text-muted)}
+.listing-card .listing-price {display:block;font-size:24px}
+.savings {display:flex;gap:8px;font-size:13px;color:var(--rust);font-weight:600;letter-spacing:0}
+.savings s {color:var(--color-text-muted);font-weight:400}
+.listing-card .urgency-chip {color:var(--rust);background:none;border:none;padding:0;white-space:normal;text-align:right}
+.listing-card .schedule-line {flex-wrap:wrap;row-gap:4px;align-items:baseline}
+.listing-card .schedule-label {flex-shrink:0}
+.directions {font-weight:600;color:var(--color-accent);text-decoration:underline;text-underline-offset:3px}
+.kitchen-profile,.quiet {padding:18px 20px;margin-bottom:20px;background:var(--paper)}
+.profile-row,.switches,.impact {display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.profile-row>div {flex:1;min-width:170px;overflow-wrap:anywhere}
+.profile-row strong {font-size:18px}
+.kitchen-profile form,.kitchen-profile>p {margin-top:14px}
+.kitchen-profile label,.queue-search {display:grid;gap:6px;min-width:0}
+.queue-search {max-width:520px;margin-bottom:18px}
+.switches {gap:4px;margin:0 0 18px;border-bottom:1px solid var(--color-border)}
+.switches button {color:#47584e;background:none;font-size:14px;padding:12px 15px;border:0;border-bottom:3px solid transparent}
+.switches button[aria-pressed=true] {font-weight:700;color:var(--color-accent);border-color:var(--color-accent)}
+.switches span {margin-left:auto;font-size:14px;color:var(--color-accent)}
+.impact {padding:16px 20px;margin-bottom:22px;border-left:3px solid #a2b696;background:#edf1e7;gap:18px 34px}
+.impact span {font-size:14px}
+.impact b {margin-right:5px;font-size:19px}
+.kpi-card .kpi-icon {background:transparent;border-radius:0}
+.kpi-card .kpi-value {font-family:var(--headline);font-weight:normal;font-size:30px}
+.card-title,.order-detail-line,.handoff-line,.kv-value,.card-meta-row {overflow-wrap:anywhere;min-width:0}
+.pickup-pass-stub {background:#f0f2e8}
+.pickup-pass-stub .pickup-code-value {letter-spacing:.12em}
+@media(max-width:700px){
+  .navbar .brand {font-size:20px}
+  .market-heading {margin:0 0 18px}
+  .market-heading .page-title {font-size:34px}
+  .page-subtitle {font-size:14px}
+  .profile-row>div {min-width:calc(100% - 40px)}
+  .switches button {font-size:13px;padding:10px 8px}
+  .switches span {margin:6px 0 9px;width:100%}
+  .kitchen-profile,.location-bar,.listing-card-strip {padding:14px}
+  .impact {display:grid;gap:5px}
+  .listing-card-body {padding:15px}
+  .form-grid>* {min-width:0}
+  .listing-strip-right {gap:8px}
+}
+.navbar .user-name {max-width:155px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi-card .kpi-icon {border:0;width:26px}
+@media(max-width:930px) {
+  .navbar-inner {display:grid;grid-template-columns:1fr auto;gap:5px;height:auto;padding-block:9px}
+  .navbar-left {display:contents}
+  .navbar-right {grid-column:2;grid-row:1;gap:6px}
+  .navbar-right .btn {padding:7px 9px;font-size:13px}
+  .navbar-left .nav-links {grid-column:1/-1;grid-row:2;gap:20px}
+  .nav-links .nav-link {border:0;border-bottom:2px solid transparent;border-radius:0;padding:5px 0;box-shadow:none;font-size:13px}
+  .nav-links .nav-link-active {border-color:var(--color-accent);background:none}
+  .navbar .user-chip {padding:0;border:none;background:none}
+  .navbar .role-pill,.navbar .user-name {display:none}
+  .kpi-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .kpi-grid .kpi-card {padding:10px;align-items:flex-start}
+  .kpi-card .kpi-icon {display:none}
+  .kpi-card .kpi-label {font-size:11px;white-space:normal;word-break:normal}
+  .kpi-card .kpi-value {font-size:21px;overflow-wrap:anywhere}
+  .dashboard-actions,.filter-tabs,.verify-row,.reserve-bar,.location-controls {flex-wrap:wrap}
+  .provider-split-layout,.dashboard-stack,.form-stack,.form-panel,.dashboard-card {min-width:0}
+}
+@media(max-width:390px) {
+  .navbar .brand {font-size:18px;gap:6px}
+  .navbar-inner {padding-inline:10px}
+  .navbar-right .btn {padding-inline:6px;font-size:12px}
+  .kpi-grid .kpi-card {padding:8px}
+  .kpi-card .kpi-value {font-size:17px}
+  .dashboard-card {padding:14px}
+  .verify-row .verify-input {min-width:0}
+}
+.provider-form-sticky,.provider-split-layout>*,.field,.provider-split-layout label {min-width:0}
+.provider-form-sticky {position:static}
+.provider-split-layout input,.provider-split-layout select,.provider-split-layout .btn {max-width:100%}
+.provider-split-layout .btn {white-space:normal}
+@media(max-width:1024px){
+  .provider-split-layout {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:520px){
+  .provider-split-layout .form-panel {padding:14px}
+  .form-panel-header,.card-title-line,.card-top-row,.dashboard-header-row {flex-wrap:wrap}
+  .provider-split-layout .segmented-2 {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .provider-split-layout .role-option {padding:8px}
+  .location-picker-footer,.location-picker-top {flex-wrap:wrap}
+  .provider-split-layout .btn {font-size:13px}
+  .navbar .nav-links:has(>a:only-child) {display:none}
+  .kpi-grid .kpi-card:first-child .kpi-value {font-size:14px;font-family:var(--font-sans);text-transform:capitalize}
+}
+.compact-filter {display:none}
+@media(max-width:700px) {
+  .app-main .meal-search {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
+  .meal-search .compact-filter {display:block;grid-column:2;grid-row:1;background:var(--paper);border:1px solid var(--color-border-strong);border-radius:8px;padding:0 12px;font-size:13px;font-weight:600}
+  .meal-search label:first-of-type {grid-column:1;grid-row:1}
+  .meal-search:not(.expanded) label:not(:first-of-type),.meal-search:not(.expanded) button:last-child {display:none}
+  .meal-search.expanded label:not(:first-of-type),.meal-search.expanded button:last-child {grid-column:1/-1}
+}

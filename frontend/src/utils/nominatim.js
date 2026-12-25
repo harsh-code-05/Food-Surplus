@@ -1,42 +1,8 @@
 import { isValidLocationCoords } from '../constants/locations';
 
-export interface NominatimPlace {
-  placeId: number;
-  displayName: string;
-  shortLabel: string;
-  latitude: number;
-  longitude: number;
-}
-
-interface RawNominatimResult {
-  place_id: number;
-  display_name: string;
-  lat: string;
-  lon: string;
-}
-
-interface RawNominatimReverseResult {
-  display_name?: string;
-  address?: {
-    neighbourhood?: string;
-    suburb?: string;
-    residential?: string;
-    quarter?: string;
-    road?: string;
-    village?: string;
-    hamlet?: string;
-    town?: string;
-    city_district?: string;
-    city?: string;
-    state_district?: string;
-    county?: string;
-    state?: string;
-  };
-}
-
 const REQUEST_TIMEOUT_MS = 8000;
 
-export function formatShortPlaceLabel(displayName: string): string {
+export function formatShortPlaceLabel(displayName) {
   const parts = displayName
     .split(',')
     .map((part) => part.trim())
@@ -46,11 +12,7 @@ export function formatShortPlaceLabel(displayName: string): string {
   return `${parts[0]}, ${parts[1]}`;
 }
 
-function withTimeoutSignal(externalSignal?: AbortSignal): {
-  signal: AbortSignal;
-  cleanup: () => void;
-  didTimeout: () => boolean;
-} {
+function withTimeoutSignal(externalSignal) {
   const controller = new AbortController();
   let timedOut = false;
 
@@ -78,10 +40,7 @@ function withTimeoutSignal(externalSignal?: AbortSignal): {
   };
 }
 
-export async function searchNominatimIndia(
-  query: string,
-  signal?: AbortSignal,
-): Promise<NominatimPlace[]> {
+export async function searchNominatimIndia(query, signal) {
   const trimmed = query.trim();
   if (trimmed.length < 2) {
     return [];
@@ -109,7 +68,7 @@ export async function searchNominatimIndia(
       throw new Error(`Location search failed (${response.status})`);
     }
 
-    const raw = (await response.json()) as RawNominatimResult[];
+    const raw = await response.json();
     return raw
       .map((item) => ({
         placeId: item.place_id,
@@ -129,11 +88,7 @@ export async function searchNominatimIndia(
   }
 }
 
-export async function reverseGeocodeNominatim(
-  lat: number,
-  lng: number,
-  signal?: AbortSignal,
-): Promise<string> {
+export async function reverseGeocodeNominatim(lat, lng, signal) {
   if (!isValidLocationCoords(lat, lng)) {
     return 'Current GPS location';
   }
@@ -158,7 +113,7 @@ export async function reverseGeocodeNominatim(
       return 'Current GPS location';
     }
 
-    const data = (await response.json()) as RawNominatimReverseResult;
+    const data = await response.json();
     const addr = data.address;
     if (addr) {
       const area =

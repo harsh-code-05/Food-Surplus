@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -15,20 +15,14 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { KitchenProfile } from '../components/KitchenProfile';
 import { DietBadge } from '../components/DietBadge';
-import { LocationPicker, type LocationValue } from '../components/LocationPicker';
+import { LocationPicker } from '../components/LocationPicker';
 import {
   getInitialLocation,
   isDefaultIndiaLocation,
   isValidLocationCoords,
 } from '../constants/locations';
-import type {
-  CreateListingRequest,
-  FoodType,
-  ListingMode,
-  ListingResponse,
-  ListingStatus,
-} from '../types/api';
 import {
   formatApiError,
   formatInr,
@@ -38,7 +32,7 @@ import {
   toIstIsoString,
 } from '../utils/format';
 
-function listingStatusClass(status: ListingStatus): string {
+function listingStatusClass(status) {
   switch (status) {
     case 'COMPLETED':
       return 'status-pill status-approved';
@@ -52,67 +46,71 @@ function listingStatusClass(status: ListingStatus): string {
 }
 
 export function ProviderDashboardPage() {
-  const [listings, setListings] = useState<ListingResponse[]>([]);
+  const [listings, setListings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [error, setError] = useState(null);
+  const [actionBanner, setActionBanner] = useState(null);
 
   const [initialSchedule] = useState(() => getDefaultListingIstSchedule());
-  const [mode, setMode] = useState<ListingMode>('DONATE');
+  const [mode, setMode] = useState('DONATE');
   const [original, setOriginal] = useState('');
   const [prepared, setPrepared] = useState('');
   const [autoDonate, setAutoDonate] = useState(true);
   const [photo, setPhoto] = useState('');
   const [processing, setProcessing] = useState(false);
-  const [choices, setChoices] = useState<Awaited<ReturnType<typeof api.nearbyNgos>> | null>(null);
+  const [choices, setChoices] = useState(null);
   const [preferred, setPreferred] = useState('');
 
-  async function resizePhoto(file: File) {
+  async function resizePhoto(file) {
     setPhoto('');
     setProcessing(true);
     setFormError(null);
     try {
-      if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 5000000)
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5000000) {
         throw new Error();
+      }
       const image = await createImageBitmap(file);
       const canvas = document.createElement('canvas');
       const scale = Math.min(1, 480 / Math.max(image.width, image.height));
       canvas.width = Math.max(1, Math.round(image.width * scale));
       canvas.height = Math.max(1, Math.round(image.height * scale));
-      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
       image.close();
       for (const quality of [0.8, 0.6, 0.4]) {
         const data = canvas.toDataURL('image/jpeg', quality);
-        if (data.length <= 100000) { setPhoto(data); return; }
+        if (data.length <= 100000) {
+          setPhoto(data);
+          return;
+        }
       }
       throw new Error();
     } catch {
       setFormError('Choose a smaller JPEG, PNG or WebP food photo (up to 5 MB).');
-    } finally { setProcessing(false); }
+    } finally {
+      setProcessing(false);
+    }
   }
 
   const [foodName, setFoodName] = useState('');
-  const [foodType, setFoodType] = useState<FoodType>('VEG');
+  const [foodType, setFoodType] = useState('VEG');
   const [servings, setServings] = useState('25');
   const [pickupAddress, setPickupAddress] = useState('');
   const [autoFilledAddress, setAutoFilledAddress] = useState('');
-  const [location, setLocation] = useState<LocationValue>(() => getInitialLocation());
+  const [location, setLocation] = useState(() => getInitialLocation());
   const [pickupDate, setPickupDate] = useState(initialSchedule.pickupDate);
   const [pickupStart, setPickupStart] = useState(initialSchedule.pickupStart);
   const [pickupEnd, setPickupEnd] = useState(initialSchedule.pickupEnd);
   const [safeTill, setSafeTill] = useState(initialSchedule.safeTill);
   const [discountedPriceInr, setDiscountedPriceInr] = useState('80');
   const [sellUntil, setSellUntil] = useState(initialSchedule.sellUntil);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const [completingId, setCompletingId] = useState<number | null>(null);
-  const [ngoCodes, setNgoCodes] = useState<Record<number, string>>({});
-  const [pickupCodes, setPickupCodes] = useState<Record<number, string>>({});
-  const [verifyingId, setVerifyingId] = useState<number | null>(null);
-  const [verifyFeedback, setVerifyFeedback] = useState<
-    Record<number, { kind: 'success' | 'error'; message: string }>
-  >({});
+  const [completingId, setCompletingId] = useState(null);
+  const [ngoCodes, setNgoCodes] = useState({});
+  const [pickupCodes, setPickupCodes] = useState({});
+  const [verifyingId, setVerifyingId] = useState(null);
+  const [verifyFeedback, setVerifyFeedback] = useState({});
 
   const fetchListingsRequestIdRef = useRef(0);
   const submittingRef = useRef(false);
@@ -148,7 +146,7 @@ export function ProviderDashboardPage() {
     setPreferred('');
   }, [mode, servings, foodType, location.latitude, location.longitude, pickupDate, pickupStart, pickupEnd]);
 
-  async function handleCreateSubmit(event: FormEvent, preview = false) {
+  async function handleCreateSubmit(event, preview = false) {
     event.preventDefault();
     if (submittingRef.current || processing) return;
     setFormError(null);
@@ -187,7 +185,7 @@ export function ProviderDashboardPage() {
       return;
     }
 
-    const payload: CreateListingRequest = {
+    const payload = {
       foodName: trimmedFoodName,
       servings: servingsNum,
       foodType,
@@ -236,7 +234,11 @@ export function ProviderDashboardPage() {
         return;
       }
       const created = await api.createListing(payload);
-      setOriginal(''); setPhoto(''); setPrepared(''); setPreferred(''); setChoices(null);
+      setOriginal('');
+      setPhoto('');
+      setPrepared('');
+      setPreferred('');
+      setChoices(null);
       setFoodName('');
       const nextSchedule = getDefaultListingIstSchedule();
       setPickupDate(nextSchedule.pickupDate);
@@ -259,7 +261,7 @@ export function ProviderDashboardPage() {
     }
   }
 
-  async function handleConfirmCollection(event: FormEvent, listing: ListingResponse) {
+  async function handleConfirmCollection(event, listing) {
     event.preventDefault();
     if (completingRef.current) return;
     const rawCode = (ngoCodes[listing.id] ?? '').trim().toUpperCase();
@@ -307,7 +309,7 @@ export function ProviderDashboardPage() {
     }
   }
 
-  async function handleVerifyPickup(event: FormEvent, listingId: number) {
+  async function handleVerifyPickup(event, listingId) {
     event.preventDefault();
     if (verifyingRef.current) return;
     const rawCode = (pickupCodes[listingId] ?? '').trim().toUpperCase();
@@ -360,7 +362,7 @@ export function ProviderDashboardPage() {
     <div>
       <div className="dashboard-header-row">
         <div className="page-header">
-          <h1 className="page-title">Provider dashboard</h1>
+          <h1 className="page-title">Your kitchen</h1>
           <p className="page-subtitle">
             Publish surplus meals for NGO donation or discounted pickup, and verify customer or NGO handoffs.
           </p>
@@ -378,6 +380,15 @@ export function ProviderDashboardPage() {
           </button>
         </div>
       </div>
+
+      <KitchenProfile
+        location={location}
+        address={pickupAddress}
+        usePickup={(address, point) => {
+          setPickupAddress(address);
+          setLocation(point);
+        }}
+      />
 
       <section className="kpi-grid" aria-label="Provider summary metrics">
         <div className="card kpi-card">
@@ -491,7 +502,7 @@ export function ProviderDashboardPage() {
                     id="listing-food-type"
                     className="select"
                     value={foodType}
-                    onChange={(e) => setFoodType(e.target.value as FoodType)}
+                    onChange={(e) => setFoodType(e.target.value)}
                   >
                     <option value="VEG">VEG</option>
                     <option value="NON_VEG">NON_VEG</option>
@@ -601,37 +612,83 @@ export function ProviderDashboardPage() {
                 </div>
               </div>
 
-              <label className="field">Prepared at (IST, optional)
-                <input className="input" type="datetime-local" value={prepared} onChange={e => setPrepared(e.target.value)} />
+              <label className="field">
+                Prepared at (IST, optional)
+                <input
+                  className="input"
+                  type="datetime-local"
+                  value={prepared}
+                  onChange={(e) => setPrepared(e.target.value)}
+                />
               </label>
-              <label className="field">Food photo · optional, up to 5 MB
-                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={processing || isSubmitting}
-                  onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void resizePhoto(file); }} />
+              <label className="field">
+                Food photo · optional, up to 5 MB
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={processing || isSubmitting}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void resizePhoto(file);
+                  }}
+                />
               </label>
-              {photo && <div><img width="130" src={photo} alt="Food preview" />
-                <button type="button" className="btn" onClick={() => setPhoto('')}>Remove photo</button></div>}
+              {photo && (
+                <div>
+                  <img width="130" src={photo} alt="Food preview" />
+                  <button type="button" className="btn" onClick={() => setPhoto('')}>
+                    Remove photo
+                  </button>
+                </div>
+              )}
               {mode === 'DONATE' ? (
                 <div className="field">
-                  <button type="button" className="btn btn-primary" disabled={isSubmitting || processing}
-                    onClick={e => void handleCreateSubmit(e, true)}>Find nearby verified NGOs</button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={isSubmitting || processing}
+                    onClick={(e) => void handleCreateSubmit(e, true)}
+                  >
+                    Find nearby verified NGOs
+                  </button>
                   {choices?.length === 0 && <p>No eligible NGOs nearby for this quantity and pickup time.</p>}
-                  <label>First donation offer
-                    <select className="input" value={preferred} onChange={e => setPreferred(e.target.value)}>
+                  <label>
+                    First donation offer
+                    <select className="input" value={preferred} onChange={(e) => setPreferred(e.target.value)}>
                       <option value="">Automatic · nearest eligible NGO</option>
-                      {choices?.map(c => <option key={c.id} value={c.id}>{c.name} · {c.distanceKm.toFixed(1)} km</option>)}
+                      {choices?.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} · {c.distanceKm.toFixed(1)} km
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <small>If declined or unanswered, the next eligible NGO can receive the offer.</small>
                 </div>
               ) : (
                 <div className="field">
-                  <label>Original price per serving (₹)
-                    <input className="input" type="number" min="2" value={original} onChange={e => setOriginal(e.target.value)} />
+                  <label>
+                    Original price per serving (₹)
+                    <input
+                      className="input"
+                      type="number"
+                      min="2"
+                      value={original}
+                      onChange={(e) => setOriginal(e.target.value)}
+                    />
                   </label>
-                  {+original > +discountedPriceInr && +discountedPriceInr > 0 &&
-                    <strong>{((1 - +discountedPriceInr / +original) * 100).toFixed(1)}% off</strong>}
-                  <label><input type="checkbox" checked={autoDonate} onChange={e => setAutoDonate(e.target.checked)} />
-                    Donate unsold servings automatically if pickup time allows</label>
+                  {+original > +discountedPriceInr && +discountedPriceInr > 0 && (
+                    <strong>{((1 - +discountedPriceInr / +original) * 100).toFixed(1)}% off</strong>
+                  )}
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={autoDonate}
+                      onChange={(e) => setAutoDonate(e.target.checked)}
+                    />
+                    Donate unsold servings automatically if pickup time allows
+                  </label>
                 </div>
               )}
 
@@ -702,7 +759,7 @@ export function ProviderDashboardPage() {
               </div>
               <h3 className="empty-title">No listings posted yet</h3>
               <p className="empty-subtitle">
-                Create a surplus listing using the panel on the left to match with verified NGOs or sell extra portions nearby.
+                Create your first listing to offer a donation or sell extra portions nearby.
               </p>
             </div>
           ) : (
@@ -757,12 +814,16 @@ export function ProviderDashboardPage() {
                         <div className="kv-item">
                           <span className="kv-label">Discounted price</span>
                           <span className="kv-value">
-                            {listing.discountedPriceInr !== null ? `${formatInr(listing.discountedPriceInr)} / serving` : '—'}
+                            {listing.discountedPriceInr !== null
+                              ? `${formatInr(listing.discountedPriceInr)} / serving`
+                              : '—'}
                           </span>
                         </div>
                       )}
 
-                      {listing.mode === 'SELL' && <span>Auto-donation · {listing.autoDonate ? 'On' : 'Off'}</span>}
+                      {listing.mode === 'SELL' && (
+                        <span>Auto-donation · {listing.autoDonate ? 'On' : 'Off'}</span>
+                      )}
                       {listing.mode === 'SELL' && listing.sellUntil && (
                         <div className="kv-item">
                           <span className="kv-label">Sell until</span>
@@ -800,7 +861,8 @@ export function ProviderDashboardPage() {
                             <div className="handoff-line">
                               <Building2 size={14} strokeWidth={2} className="handoff-line-icon" aria-hidden="true" />
                               <span>
-                                <strong>{listing.matchedNgo.organizationName}</strong> · {listing.matchedNgo.contactName}
+                                <strong>{listing.matchedNgo.organizationName}</strong> ·{' '}
+                                {listing.matchedNgo.contactName}
                               </span>
                             </div>
                             <div className="handoff-line">
@@ -818,11 +880,20 @@ export function ProviderDashboardPage() {
                             </div>
                             <div className="handoff-line">
                               <Phone size={14} strokeWidth={2} className="handoff-line-icon" aria-hidden="true" />
-                              <a className="tabular-nums" href={`tel:${listing.matchedNgo.contactPhone.replace(/[^+0-9]/g, '')}`}>
+                              <a
+                                className="tabular-nums"
+                                href={`tel:${listing.matchedNgo.contactPhone.replace(/[^+0-9]/g, '')}`}
+                              >
                                 Call NGO · {listing.matchedNgo.contactPhone}
                               </a>
                               {listing.matchedNgo.offerStatus === 'ACCEPTED' && (
-                                <a target="_blank" rel="noreferrer" href={`https://wa.me/${listing.matchedNgo.contactPhone.replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}`}>WhatsApp NGO</a>
+                                <a
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  href={`https://wa.me/${listing.matchedNgo.contactPhone.replace(/\D/g, '').replace(/^(\d{10})$/, '91$1')}`}
+                                >
+                                  WhatsApp NGO
+                                </a>
                               )}
                             </div>
                             {listing.matchedNgo.collectedAt && (
@@ -873,7 +944,6 @@ export function ProviderDashboardPage() {
                                   <span>{completingId === listing.id ? 'Verifying...' : 'Verify & Hand Over'}</span>
                                 </button>
                               </form>
-
                             </div>
                           )}
                         </div>
@@ -881,19 +951,19 @@ export function ProviderDashboardPage() {
                     )}
 
                     {listing.mode === 'DONATE' && !listing.matchedNgo && listing.status === 'OPEN' && (
-                      <p className="privacy-hint">
-                        No confirmed NGO yet. Contact details appear after acceptance.
-                      </p>
+                      <p className="privacy-hint">No confirmed NGO yet. Contact details appear after acceptance.</p>
                     )}
 
                     {listing.hasReservedOrders && listing.status === 'OPEN' && (
                       <div>
-                        <form
-                          className="verify-row"
-                          onSubmit={(e) => void handleVerifyPickup(e, listing.id)}
-                        >
+                        <form className="verify-row" onSubmit={(e) => void handleVerifyPickup(e, listing.id)}>
                           <label className="field-label" htmlFor={`verify-code-${listing.id}`}>
-                            <KeyRound size={14} strokeWidth={2} style={{ verticalAlign: 'middle', marginRight: '6px' }} aria-hidden="true" />
+                            <KeyRound
+                              size={14}
+                              strokeWidth={2}
+                              style={{ verticalAlign: 'middle', marginRight: '6px' }}
+                              aria-hidden="true"
+                            />
                             Verify customer pickup code:
                           </label>
                           <input
@@ -918,7 +988,6 @@ export function ProviderDashboardPage() {
                             {verifyingId === listing.id ? 'Verifying...' : 'Verify'}
                           </button>
                         </form>
-
                       </div>
                     )}
                     {feedback && (

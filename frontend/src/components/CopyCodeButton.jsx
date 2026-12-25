@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 
-interface CopyCodeButtonProps {
-  code: string;
-  compact?: boolean;
-}
-
-export function CopyCodeButton({ code, compact = false }: CopyCodeButtonProps) {
+export function CopyCodeButton({ code, compact = false }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {

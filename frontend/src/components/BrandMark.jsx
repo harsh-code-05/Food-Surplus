@@ -1,9 +1,4 @@
-interface BrandMarkProps {
-  variant?: 'pine' | 'light';
-  size?: number;
-}
-
-export function BrandMark({ variant = 'pine', size = 32 }: BrandMarkProps) {
+export function BrandMark({ variant = 'pine', size = 32 }) {
   const isLight = variant === 'light';
 
   return (

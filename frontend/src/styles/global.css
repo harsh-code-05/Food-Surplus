@@ -1919,8 +1919,12 @@
 
 @media (max-width: 920px) {
   .auth-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     min-height: auto;
+  }
+
+  .auth-form-shell {
+    min-width: 0;
   }
 
   .auth-editorial {

@@ -1,29 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
+import { GoogleLogin } from '@react-oauth/google';
 import { useNavigate } from 'react-router-dom';
 import { ApiClientError } from '../api/client';
 import { getHomeRouteForRole, useAuth } from '../context/AuthContext';
-import type { PublicRegisterRole } from '../types/api';
 
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 const DEFAULT_BUTTON_WIDTH_PX = 376;
 const MIN_BUTTON_WIDTH_PX = 220;
 const MAX_BUTTON_WIDTH_PX = 400;
 
-interface GoogleSignInSectionProps {
-  role?: PublicRegisterRole;
-  onError: (message: string | null) => void;
-}
-
-function clampGoogleButtonWidth(containerWidth: number): number {
+function clampGoogleButtonWidth(containerWidth) {
   return Math.min(MAX_BUTTON_WIDTH_PX, Math.max(MIN_BUTTON_WIDTH_PX, Math.floor(containerWidth)));
 }
 
-export function GoogleSignInSection({ role, onError }: GoogleSignInSectionProps) {
+export function GoogleSignInSection({ role, onError }) {
   const { loginWithGoogle } = useAuth();
   const navigate = useNavigate();
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [buttonWidth, setButtonWidth] = useState<number>(DEFAULT_BUTTON_WIDTH_PX);
+  const containerRef = useRef(null);
+  const [buttonWidth, setButtonWidth] = useState(DEFAULT_BUTTON_WIDTH_PX);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
 
@@ -33,7 +27,7 @@ export function GoogleSignInSection({ role, onError }: GoogleSignInSectionProps)
       return;
     }
 
-    const updateWidth = (rawWidth: number) => {
+    const updateWidth = (rawWidth) => {
       if (rawWidth <= 0) {
         return;
       }
@@ -59,7 +53,7 @@ export function GoogleSignInSection({ role, onError }: GoogleSignInSectionProps)
     };
   }, []);
 
-  async function handleSuccess(credentialResponse: CredentialResponse) {
+  async function handleSuccess(credentialResponse) {
     if (submittingRef.current) return;
     const idToken = credentialResponse.credential;
     if (!idToken) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BellRing,
   Building2,
@@ -19,19 +19,13 @@ import {
 import { api, ApiClientError } from '../api/client';
 import { CopyCodeButton } from '../components/CopyCodeButton';
 import { DietBadge } from '../components/DietBadge';
-import { LocationPicker, type LocationValue } from '../components/LocationPicker';
+import { LocationPicker } from '../components/LocationPicker';
 import {
   getInitialLocation,
   isDefaultIndiaLocation,
   isValidLocationCoords,
 } from '../constants/locations';
 import { useAuth } from '../context/AuthContext';
-import type {
-  NgoOfferResponse,
-  NgoProfileResponse,
-  OfferStatus,
-  VerificationStatus,
-} from '../types/api';
 import {
   formatApiError,
   formatCountdown,
@@ -41,7 +35,7 @@ import {
   formatLocalTimeShort,
 } from '../utils/format';
 
-function verificationStatusClass(status: VerificationStatus): string {
+function verificationStatusClass(status) {
   switch (status) {
     case 'APPROVED':
       return 'status-pill status-approved';
@@ -53,7 +47,7 @@ function verificationStatusClass(status: VerificationStatus): string {
   }
 }
 
-function offerStatusClass(status: OfferStatus): string {
+function offerStatusClass(status) {
   switch (status) {
     case 'ACCEPTED':
       return 'status-pill status-approved';
@@ -71,10 +65,10 @@ function offerStatusClass(status: OfferStatus): string {
 export function NgoDashboardPage() {
   const { user } = useAuth();
 
-  const [profile, setProfile] = useState<NgoProfileResponse | null>(null);
-  const [hasProfile, setHasProfile] = useState<boolean>(false);
-  const [isLoadingProfile, setIsLoadingProfile] = useState<boolean>(true);
-  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profile, setProfile] = useState(null);
+  const [hasProfile, setHasProfile] = useState(false);
+  const [isLoadingProfile, setIsLoadingProfile] = useState(true);
+  const [profileError, setProfileError] = useState(null);
 
   // Onboarding form state when GET /ngo/profile returns 404
   const [registrationNumber, setRegistrationNumber] = useState('');
@@ -83,22 +77,22 @@ export function NgoDashboardPage() {
   const [contactPhone, setContactPhone] = useState(user?.phone ?? '');
   const [address, setAddress] = useState('');
   const [autoFilledAddress, setAutoFilledAddress] = useState('');
-  const [location, setLocation] = useState<LocationValue>(() => getInitialLocation());
+  const [location, setLocation] = useState(() => getInitialLocation());
   const [memberCount, setMemberCount] = useState('15');
   const [maxServingsPerDonation, setMaxServingsPerDonation] = useState('60');
-  const [acceptedFoodType, setAcceptedFoodType] = useState<'ALL' | 'VEG' | 'NON_VEG'>('ALL');
+  const [acceptedFoodType, setAcceptedFoodType] = useState('ALL');
   const [dailyPickupStart, setDailyPickupStart] = useState('09:00');
   const [dailyPickupEnd, setDailyPickupEnd] = useState('21:00');
-  const [submitProfileError, setSubmitProfileError] = useState<string | null>(null);
+  const [submitProfileError, setSubmitProfileError] = useState(null);
   const [isSubmittingProfile, setIsSubmittingProfile] = useState(false);
 
   // Offers state
-  const [offers, setOffers] = useState<NgoOfferResponse[]>([]);
-  const [isLoadingOffers, setIsLoadingOffers] = useState<boolean>(false);
-  const [offersError, setOffersError] = useState<string | null>(null);
-  const [offersBanner, setOffersBanner] = useState<string | null>(null);
-  const [actingOfferId, setActingOfferId] = useState<number | null>(null);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [offers, setOffers] = useState([]);
+  const [isLoadingOffers, setIsLoadingOffers] = useState(false);
+  const [offersError, setOffersError] = useState(null);
+  const [offersBanner, setOffersBanner] = useState(null);
+  const [actingOfferId, setActingOfferId] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const fetchOffersRequestIdRef = useRef(0);
   const submittingProfileRef = useRef(false);
@@ -165,7 +159,7 @@ export function NgoDashboardPage() {
     return () => window.clearInterval(intervalId);
   }, [hasProfile, fetchOffers]);
 
-  const hasPendingOffers = offers.some((offer) => offer.status === 'PENDING');
+  const hasPendingOffers = offers.some((offer) => offer.status === 'PENDING' || offer.status === 'ACCEPTED');
   useEffect(() => {
     if (!hasPendingOffers) return;
     setNowMs(Date.now());
@@ -175,7 +169,7 @@ export function NgoDashboardPage() {
     return () => window.clearInterval(timerId);
   }, [hasPendingOffers]);
 
-  async function handleProfileSubmit(event: FormEvent) {
+  async function handleProfileSubmit(event) {
     event.preventDefault();
     if (submittingProfileRef.current) return;
     setSubmitProfileError(null);
@@ -183,7 +177,13 @@ export function NgoDashboardPage() {
     const members = Number(memberCount);
     const maxServings = Number(maxServingsPerDonation);
 
-    if (!registrationNumber.trim() || !contactName.trim() || !contactEmail.trim() || !contactPhone.trim() || !address.trim()) {
+    if (
+      !registrationNumber.trim() ||
+      !contactName.trim() ||
+      !contactEmail.trim() ||
+      !contactPhone.trim() ||
+      !address.trim()
+    ) {
       setSubmitProfileError('Please complete all required NGO registration and contact fields.');
       return;
     }
@@ -228,7 +228,7 @@ export function NgoDashboardPage() {
     }
   }
 
-  async function handleOfferAction(offerId: number, action: 'accept' | 'decline') {
+  async function handleOfferAction(offerId, action) {
     if (actingOfferRef.current) return;
     actingOfferRef.current = true;
     setActingOfferId(offerId);
@@ -254,7 +254,15 @@ export function NgoDashboardPage() {
     }
   }
 
-  const activeOfferCount = offers.filter((offer) => offer.status === 'PENDING').length;
+  const [section, setSection] = useState('All');
+  const group = (offer) => {
+    if (offer.status === 'PENDING' && Date.parse(offer.expiresAt) > nowMs) return 'New';
+    if (offer.status === 'ACCEPTED' && Date.parse(offer.pickupEndAt) > nowMs) return 'Pickups';
+    return 'History';
+  };
+  const visible = offers.filter((o) => section === 'All' || section === group(o));
+  const activeOfferCount = offers.filter((o) => group(o) === 'New').length;
+  const collected = offers.reduce((sum, o) => sum + (o.status === 'COLLECTED' ? o.servings : 0), 0);
   const claimedCount = offers.filter((offer) => offer.status === 'ACCEPTED' || offer.status === 'COLLECTED').length;
   const verificationLabel = isLoadingProfile
     ? '—'
@@ -266,7 +274,7 @@ export function NgoDashboardPage() {
     <div>
       <div className="dashboard-header-row">
         <div className="page-header">
-          <h1 className="page-title">NGO dashboard</h1>
+          <h1 className="page-title">Donation pickups</h1>
           <p className="page-subtitle">
             Track verification status, claim timed donation offers, and view unlocked pickup tickets.
           </p>
@@ -497,7 +505,7 @@ export function NgoDashboardPage() {
                   id="ngo-food-type"
                   className="select"
                   value={acceptedFoodType}
-                  onChange={(e) => setAcceptedFoodType(e.target.value as 'ALL' | 'VEG' | 'NON_VEG')}
+                  onChange={(e) => setAcceptedFoodType(e.target.value)}
                 >
                   <option value="ALL">ALL (Veg &amp; Non-Veg)</option>
                   <option value="VEG">VEG only</option>
@@ -614,10 +622,18 @@ export function NgoDashboardPage() {
 
           <section aria-label="Donation offers">
             <div className="dashboard-header-row" style={{ marginBottom: '16px' }}>
-              <h2 className="form-panel-title">Incoming &amp; past offers</h2>
+              <h2 className="form-panel-title">Donation offers</h2>
               <span className="refresh-note">Auto-refreshes every 15s while visible</span>
             </div>
 
+            <div className="switches">
+              {['All', 'New', 'Pickups', 'History'].map((t) => (
+                <button key={t} aria-pressed={section === t} onClick={() => setSection(t)}>
+                  {t}
+                </button>
+              ))}
+              <span>{collected} servings collected</span>
+            </div>
             {offersBanner && (
               <div className="alert alert-success" role="status" style={{ marginBottom: '16px' }}>
                 {offersBanner}
@@ -651,9 +667,10 @@ export function NgoDashboardPage() {
               </div>
             ) : (
               <div className="dashboard-stack">
-                {offers.map((offer) => {
-                  const isPending = offer.status === 'PENDING';
-                  const isAccepted = offer.status === 'ACCEPTED';
+                {!visible.length && <p className="quiet">No donations in this view.</p>}
+                {visible.map((offer) => {
+                  const isPending = group(offer) === 'New';
+                  const isAccepted = group(offer) === 'Pickups';
                   const isCollected = offer.status === 'COLLECTED';
                   const hasHandoffTicket = isAccepted || isCollected;
                   const isMuted = offer.status === 'EXPIRED' || offer.status === 'DECLINED' || isCollected;
@@ -669,7 +686,13 @@ export function NgoDashboardPage() {
                           <div className="card-title-line">
                             <h3 className="card-title">{offer.foodName}</h3>
                             <DietBadge foodType={offer.foodType} />
-                            <span className={offerStatusClass(offer.status)}>{offer.status}</span>
+                            <span className={offerStatusClass(offer.status)}>
+                              {!isPending && offer.status === 'PENDING'
+                                ? 'EXPIRED'
+                                : !isAccepted && offer.status === 'ACCEPTED'
+                                  ? 'WINDOW CLOSED'
+                                  : offer.status}
+                            </span>
                           </div>
                           <div className="card-meta-row">
                             <span className="meta-item tabular-nums">
@@ -753,6 +776,16 @@ export function NgoDashboardPage() {
                             </span>
                           </div>
 
+                          {isAccepted && offer.pickupAddress && (
+                            <a
+                              className="directions"
+                              target="_blank"
+                              rel="noreferrer"
+                              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(offer.pickupAddress)}`}
+                            >
+                              Get directions ↗
+                            </a>
+                          )}
                           <div className="handoff-ticket-body">
                             <div className="handoff-grid">
                               <div className="handoff-line">
@@ -785,7 +818,12 @@ export function NgoDashboardPage() {
                                   {offer.providerContact.phone && (
                                     <div className="handoff-line">
                                       <Phone size={15} strokeWidth={2} className="handoff-line-icon" aria-hidden="true" />
-                                      <span className="tabular-nums">{offer.providerContact.phone}</span>
+                                      <a
+                                        className="directions"
+                                        href={`tel:${offer.providerContact.phone.replace(/[^+0-9]/g, '')}`}
+                                      >
+                                        Call {offer.providerContact.phone}
+                                      </a>
                                     </div>
                                   )}
                                 </>
@@ -800,7 +838,7 @@ export function NgoDashboardPage() {
                               )}
                             </div>
 
-                            {offer.pickupCode && (
+                            {isAccepted && offer.pickupCode && (
                               <div className="ngo-pickup-stub">
                                 <div className="pickup-code-box" style={{ width: '100%' }}>
                                   <span className="pickup-code-label">Pickup Code</span>
@@ -808,9 +846,7 @@ export function NgoDashboardPage() {
                                 </div>
                                 <CopyCodeButton code={offer.pickupCode} compact />
                                 <p className="ngo-pickup-hint">
-                                  {isCollected
-                                    ? 'Verified at the kitchen counter and handed over.'
-                                    : 'Show this 6-character code at the kitchen counter to collect the donation.'}
+                                  Show this 6-character code at the kitchen counter to collect the donation.
                                 </p>
                               </div>
                             )}
@@ -818,7 +854,7 @@ export function NgoDashboardPage() {
                         </div>
                       )}
 
-                      {isMuted && (
+                      {isMuted && !hasHandoffTicket && (
                         <p className="privacy-hint">
                           <Lock size={13} strokeWidth={2} aria-hidden="true" />
                           <span>

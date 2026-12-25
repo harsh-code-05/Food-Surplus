@@ -8,19 +8,9 @@ import {
   isDefaultIndiaLocation,
   isValidLocationCoords,
   saveLastLocation,
-  type LocationSelection,
 } from '../constants/locations';
-import { reverseGeocodeNominatim, type NominatimPlace } from '../utils/nominatim';
+import { reverseGeocodeNominatim } from '../utils/nominatim';
 import { AreaSearchInput } from './AreaSearchInput';
-
-export type LocationValue = LocationSelection;
-
-interface LocationPickerProps {
-  value: LocationValue;
-  onChange: (next: LocationValue) => void;
-  onAddressSuggestion?: (suggestedAddress: string) => void;
-  fieldLabel?: string;
-}
 
 const PINE_PIN_ICON = L.divIcon({
   className: 'fs-leaflet-pin-wrap',
@@ -32,7 +22,7 @@ const PINE_PIN_ICON = L.divIcon({
   iconAnchor: [14, 35],
 });
 
-function isNearCoordinate(a: number, b: number): boolean {
+function isNearCoordinate(a, b) {
   return Math.abs(a - b) < 1e-4;
 }
 
@@ -41,18 +31,18 @@ export function LocationPicker({
   onChange,
   onAddressSuggestion,
   fieldLabel = 'Pickup pin & neighborhood',
-}: LocationPickerProps) {
-  const safeValue: LocationValue = isValidLocationCoords(value.latitude, value.longitude)
+}) {
+  const safeValue = isValidLocationCoords(value.latitude, value.longitude)
     ? value
     : DEFAULT_INDIA_LOCATION;
 
-  const [geoError, setGeoError] = useState<string | null>(null);
-  const [coarseNotice, setCoarseNotice] = useState<string | null>(null);
+  const [geoError, setGeoError] = useState(null);
+  const [coarseNotice, setCoarseNotice] = useState(null);
   const [isLocating, setIsLocating] = useState(false);
 
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapInstanceRef = useRef<L.Map | null>(null);
-  const markerRef = useRef<L.Marker | null>(null);
+  const mapContainerRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const markerRef = useRef(null);
   const locationRequestIdRef = useRef(0);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -80,7 +70,7 @@ export function LocationPicker({
       icon: PINE_PIN_ICON,
     }).addTo(map);
 
-    map.on('click', (event: L.LeafletMouseEvent) => {
+    map.on('click', (event) => {
       locationRequestIdRef.current += 1;
       const nextLat = Number(event.latlng.lat.toFixed(5));
       const nextLng = Number(event.latlng.lng.toFixed(5));
@@ -89,7 +79,7 @@ export function LocationPicker({
       marker.setLatLng([nextLat, nextLng]);
       setGeoError(null);
       setCoarseNotice(null);
-      const nextLoc: LocationValue = {
+      const nextLoc = {
         latitude: nextLat,
         longitude: nextLng,
         label: 'Selected map pin',
@@ -107,7 +97,7 @@ export function LocationPicker({
 
       setGeoError(null);
       setCoarseNotice(null);
-      const nextLoc: LocationValue = {
+      const nextLoc = {
         latitude: nextLat,
         longitude: nextLng,
         label: 'Selected map pin',
@@ -125,7 +115,7 @@ export function LocationPicker({
     const rafId = window.requestAnimationFrame(invalidate);
     map.whenReady(invalidate);
 
-    let resizeObserver: ResizeObserver | null = null;
+    let resizeObserver = null;
     if (typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(invalidate);
       resizeObserver.observe(container);
@@ -158,12 +148,12 @@ export function LocationPicker({
     }
   }, [safeValue]);
 
-  function handleSelectSuggestion(place: NominatimPlace) {
+  function handleSelectSuggestion(place) {
     if (!isValidLocationCoords(place.latitude, place.longitude)) return;
     locationRequestIdRef.current += 1;
     setGeoError(null);
     setCoarseNotice(null);
-    const nextLoc: LocationValue = {
+    const nextLoc = {
       latitude: Number(place.latitude.toFixed(5)),
       longitude: Number(place.longitude.toFixed(5)),
       label: place.shortLabel,
@@ -197,7 +187,7 @@ export function LocationPicker({
 
         setCoarseNotice(formatCoarseLocationNotice(position.coords.accuracy));
 
-        const initialLoc: LocationValue = {
+        const initialLoc = {
           latitude: lat,
           longitude: lng,
           label: 'Current GPS location',
@@ -207,7 +197,7 @@ export function LocationPicker({
 
         void reverseGeocodeNominatim(lat, lng).then((resolvedLabel) => {
           if (locationRequestIdRef.current !== requestId) return;
-          const resolvedLoc: LocationValue = {
+          const resolvedLoc = {
             latitude: lat,
             longitude: lng,
             label: resolvedLabel,

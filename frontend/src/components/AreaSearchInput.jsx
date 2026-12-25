@@ -1,35 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Loader2, MapPin, Search, X } from 'lucide-react';
-import { searchNominatimIndia, type NominatimPlace } from '../utils/nominatim';
-
-interface AreaSearchInputProps {
-  placeholder: string;
-  ariaLabel: string;
-  onSelect: (place: NominatimPlace) => void;
-  onError?: (message: string | null) => void;
-}
+import { searchNominatimIndia } from '../utils/nominatim';
 
 export function AreaSearchInput({
   placeholder,
   ariaLabel,
   onSelect,
   onError,
-}: AreaSearchInputProps) {
+}) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<NominatimPlace[]>([]);
+  const [results, setResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const wrapRef = useRef(null);
   const skipNextSearchRef = useRef(false);
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
   useEffect(() => {
-    function handleOutsideClick(event: MouseEvent) {
-      if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
+    function handleOutsideClick(event) {
+      if (wrapRef.current && !wrapRef.current.contains(event.target)) {
         setIsDropdownOpen(false);
       }
     }
@@ -90,7 +83,7 @@ export function AreaSearchInput({
     };
   }, [query]);
 
-  function choosePlace(place: NominatimPlace) {
+  function choosePlace(place) {
     skipNextSearchRef.current = true;
     setQuery(place.shortLabel);
     setSearchError(null);

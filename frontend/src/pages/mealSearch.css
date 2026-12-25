@@ -1,0 +1,22 @@
+.meal-search {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1.3fr auto;
+  gap: 12px;
+  align-items: end;
+  padding: 16px;
+  margin: 0 0 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+}
+.meal-search label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; min-width: 0; }
+.meal-search .input { width: 100%; min-width: 0; height: 44px; padding: 0 10px; font-size: 14px; }
+.meal-search button { height: 44px; }
+@media (max-width: 940px) {
+  .meal-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .meal-search label:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 420px) {
+  .meal-search { padding: 12px; gap: 10px; }
+  .meal-search label:nth-child(4), .meal-search button { grid-column: 1 / -1; }
+}

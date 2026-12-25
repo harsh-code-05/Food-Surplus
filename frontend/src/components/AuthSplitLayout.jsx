@@ -1,21 +1,16 @@
-import type { ReactNode } from 'react';
 import { HeartHandshake, MapPin, Store } from 'lucide-react';
 import { BrandMark } from './BrandMark';
-
-interface AuthSplitLayoutProps {
-  children: ReactNode;
-}
 
 const EDITORIAL_FEATURES = [
   {
     icon: Store,
     title: 'For Kitchens & Bakeries',
-    description: 'Publish extra portions in under a minute for charity matching or discounted sale.',
+    description: 'List extra portions for sale or offer them to a nearby NGO.',
   },
   {
     icon: HeartHandshake,
     title: 'Verified NGO Network',
-    description: 'Automated proximity dispatch unlocks contact and pickup slots upon acceptance.',
+    description: 'Accept a donation to see the kitchen contact and arrange collection.',
   },
   {
     icon: MapPin,
@@ -24,7 +19,7 @@ const EDITORIAL_FEATURES = [
   },
 ];
 
-export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
+export function AuthSplitLayout({ children }) {
   return (
     <section className="auth-split">
       <aside className="auth-editorial" aria-label="Platform highlights">
@@ -39,7 +34,7 @@ export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
               Surplus food, rescued before it goes to waste.
             </h1>
             <p className="auth-editorial-lead">
-              A calm, real-time dispatch bridge connecting hospitality kitchens with verified local NGOs and neighborhood diners.
+              Find a meal close to home, sell extra portions or arrange a pickup with a local NGO.
             </p>
           </div>
 
@@ -58,7 +53,7 @@ export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
           </ul>
 
           <div className="auth-editorial-caption">
-            Built for real-time city redistribution · India
+            Local pickup · India
           </div>
         </div>
       </aside>

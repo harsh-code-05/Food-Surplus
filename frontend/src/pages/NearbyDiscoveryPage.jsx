@@ -1,3 +1,5 @@
+import { defaults, findMeals } from './mealSearch';
+import './mealSearch.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -25,20 +27,18 @@ import {
   HIGH_ACCURACY_GEO_OPTIONS,
   isValidLocationCoords,
   saveLastLocation,
-  type LocationSelection,
 } from '../constants/locations';
 import { useAuth } from '../context/AuthContext';
-import type { CustomerOrderResponse, NearbyListingResponse } from '../types/api';
 import {
   formatInr,
   formatIstDateTime,
   formatIstPickupWindow,
 } from '../utils/format';
-import { reverseGeocodeNominatim, type NominatimPlace } from '../utils/nominatim';
+import { reverseGeocodeNominatim } from '../utils/nominatim';
 
 const RADIUS_OPTIONS = [3, 5, 10, 15];
 
-function formatGeolocationError(geoErr: GeolocationPositionError): string {
+function formatGeolocationError(geoErr) {
   switch (geoErr.code) {
     case geoErr.PERMISSION_DENIED:
       return 'Location permission denied. Allow location access in your browser or search your area above.';
@@ -50,28 +50,36 @@ function formatGeolocationError(geoErr: GeolocationPositionError): string {
   }
 }
 
+function timeLeft(deadline, now) {
+  const minutes = Math.ceil((Date.parse(deadline) - now) / 60000);
+  if (minutes < 60) return `${minutes} min left`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m left`;
+}
+
 export function NearbyDiscoveryPage() {
   const { user } = useAuth();
 
-  const [selectedLocation, setSelectedLocation] = useState<LocationSelection>(() =>
+  const [selectedLocation, setSelectedLocation] = useState(() =>
     getInitialLocation(CUSTOMER_LOCATION_STORAGE_KEY),
   );
-  const [radiusKm, setRadiusKm] = useState<number>(15);
-  const [isLocating, setIsLocating] = useState<boolean>(false);
+  const [radiusKm, setRadiusKm] = useState(15);
+  const [isLocating, setIsLocating] = useState(false);
   const locationRequestIdRef = useRef(0);
 
-  const [listings, setListings] = useState<NearbyListingResponse[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const [coarseLocationNotice, setCoarseLocationNotice] = useState<string | null>(null);
+  const [listings, setListings] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [locationError, setLocationError] = useState(null);
+  const [coarseLocationNotice, setCoarseLocationNotice] = useState(null);
 
-  const [quantities, setQuantities] = useState<Record<number, number>>({});
-  const [reservingListingId, setReservingListingId] = useState<number | null>(null);
+  const [quantities, setQuantities] = useState({});
+  const [reservingListingId, setReservingListingId] = useState(null);
   const reservingRef = useRef(false);
   const fetchNearbyRequestIdRef = useRef(0);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [confirmedOrder, setConfirmedOrder] = useState<CustomerOrderResponse | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [filters, setFilters] = useState(defaults);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [confirmedOrder, setConfirmedOrder] = useState(null);
 
   const fetchNearby = useCallback(async () => {
     const requestId = ++fetchNearbyRequestIdRef.current;
@@ -101,7 +109,7 @@ export function NearbyDiscoveryPage() {
       setListings(strictlyWithinRadius);
       setNowMs(Date.now());
       setQuantities((prev) => {
-        const next: Record<number, number> = {};
+        const next = {};
         for (const item of strictlyWithinRadius) {
           const current = prev[item.listingId] ?? 1;
           next[item.listingId] = Math.min(Math.max(1, current), Math.max(1, item.remainingServings));
@@ -132,11 +140,11 @@ export function NearbyDiscoveryPage() {
     return () => window.clearInterval(intervalId);
   }, [listings.length]);
 
-  function handleSelectAreaSuggestion(place: NominatimPlace) {
+  function handleSelectAreaSuggestion(place) {
     locationRequestIdRef.current += 1;
     setLocationError(null);
     setCoarseLocationNotice(null);
-    const nextLoc: LocationSelection = {
+    const nextLoc = {
       latitude: Number(place.latitude.toFixed(5)),
       longitude: Number(place.longitude.toFixed(5)),
       label: place.shortLabel,
@@ -169,7 +177,7 @@ export function NearbyDiscoveryPage() {
 
         setCoarseLocationNotice(formatCoarseLocationNotice(position.coords.accuracy));
 
-        const initialGpsLoc: LocationSelection = {
+        const initialGpsLoc = {
           latitude: lat,
           longitude: lng,
           label: 'Current GPS location',
@@ -179,7 +187,7 @@ export function NearbyDiscoveryPage() {
 
         void reverseGeocodeNominatim(lat, lng).then((resolvedLabel) => {
           if (locationRequestIdRef.current !== requestId) return;
-          const resolvedLoc: LocationSelection = {
+          const resolvedLoc = {
             latitude: lat,
             longitude: lng,
             label: resolvedLabel,
@@ -198,7 +206,7 @@ export function NearbyDiscoveryPage() {
     );
   }
 
-  function updateQuantity(listingId: number, delta: number, maxServings: number) {
+  function updateQuantity(listingId, delta, maxServings) {
     setQuantities((prev) => {
       const current = prev[listingId] ?? 1;
       const clamped = Math.min(Math.max(1, current + delta), maxServings);
@@ -206,7 +214,14 @@ export function NearbyDiscoveryPage() {
     });
   }
 
-  async function handleReserve(listing: NearbyListingResponse) {
+  const { matches, total } = findMeals(listings, filters, nowMs);
+
+  async function handleReserve(listing) {
+    if (Date.now() >= Date.parse(listing.sellUntil) || Date.now() >= Date.parse(listing.pickupEndAt)) {
+      setNowMs(Date.now());
+      setError('This reservation window has closed. Please choose another meal.');
+      return;
+    }
     if (reservingRef.current) {
       return;
     }
@@ -233,14 +248,14 @@ export function NearbyDiscoveryPage() {
 
   return (
     <div>
-      <header className="page-header">
+      <header className="page-header market-heading">
         <span className="page-eyebrow">
           <Leaf size={13} strokeWidth={2.2} aria-hidden="true" />
-          <span>Live Surplus Pickup</span>
+          <span>Neighbourhood pickup</span>
         </span>
-        <h1 className="page-title">Fresh surplus meals near you</h1>
+        <h1 className="page-title">What’s cooking nearby?</h1>
         <p className="page-subtitle">
-          Reserve unsold food from verified neighborhood kitchens at reduced prices before pickup closes.
+          Reserve a discounted meal. Pay at the counter and show your pickup code.
         </p>
       </header>
 
@@ -293,7 +308,9 @@ export function NearbyDiscoveryPage() {
           </span>
           {!isLoading && (
             <strong className="tabular-nums">
-              {listings.length} {listings.length === 1 ? 'listing' : 'listings'} available
+              <span role="status">
+                {matches.length} of {total} nearby meals
+              </span>
             </strong>
           )}
         </div>
@@ -363,6 +380,71 @@ export function NearbyDiscoveryPage() {
         </div>
       )}
 
+      {total > 0 && (
+        <section className={expanded ? 'meal-search expanded' : 'meal-search'} aria-label="Filter nearby meals">
+          <button
+            className="compact-filter"
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? 'Hide filters' : 'Filters & sort'}
+            {filters.budget || filters.diet || filters.sort !== 'distance' ? ' •' : ''}
+          </button>
+          <label>
+            Search meals
+            <input
+              className="input"
+              type="search"
+              placeholder="Dish or restaurant"
+              value={filters.query}
+              onChange={(e) => setFilters({ ...filters, query: e.target.value })}
+            />
+          </label>
+          <label>
+            Food type
+            <select
+              className="input"
+              value={filters.diet}
+              onChange={(e) => setFilters({ ...filters, diet: e.target.value })}
+            >
+              <option value="">All types</option>
+              <option value="VEG">Veg</option>
+              <option value="NON_VEG">Non-veg</option>
+            </select>
+          </label>
+          <label>
+            Max ₹ / serving
+            <input
+              className="input"
+              type="text"
+              inputMode="numeric"
+              placeholder="Any price"
+              value={filters.budget}
+              onChange={(e) => {
+                if (/^\d{0,10}$/.test(e.target.value)) setFilters({ ...filters, budget: e.target.value });
+              }}
+            />
+          </label>
+          <label>
+            Sort by
+            <select
+              className="input"
+              value={filters.sort}
+              onChange={(e) => setFilters({ ...filters, sort: e.target.value })}
+            >
+              <option value="distance">Nearest first</option>
+              <option value="price">Lowest price</option>
+              <option value="pickup">Earliest pickup</option>
+              <option value="closing">Sale ending soon</option>
+            </select>
+          </label>
+          <button className="btn btn-secondary" onClick={() => setFilters(defaults)}>
+            Reset filters
+          </button>
+        </section>
+      )}
+
       {isLoading ? (
         <div className="listings-grid" aria-busy="true" aria-label="Loading nearby food">
           {[1, 2, 3].map((idx) => (
@@ -374,7 +456,12 @@ export function NearbyDiscoveryPage() {
             </div>
           ))}
         </div>
-      ) : listings.length === 0 ? (
+      ) : total === 0 && error ? null : total > 0 && matches.length === 0 ? (
+        <div className="card empty-state" role="status">
+          <h2 className="empty-title">No meals match your filters</h2>
+          <p>Try a higher budget or reset the filters to see all nearby meals.</p>
+        </div>
+      ) : total === 0 ? (
         <div className="card empty-state">
           <div className="empty-icon-circle" aria-hidden="true">
             <UtensilsCrossed size={24} strokeWidth={1.8} />
@@ -386,7 +473,7 @@ export function NearbyDiscoveryPage() {
         </div>
       ) : (
         <div className="listings-grid">
-          {listings.map((listing) => {
+          {matches.map((listing) => {
             const quantity = quantities[listing.listingId] ?? 1;
             const totalInr = quantity * listing.discountedPriceInr;
             const isReservingThis = reservingListingId === listing.listingId;
@@ -397,6 +484,9 @@ export function NearbyDiscoveryPage() {
 
             return (
               <article key={listing.listingId} className="card listing-card">
+                {listing.photoData && (
+                  <img className="meal-photo" loading="lazy" src={listing.photoData} alt={listing.foodName} />
+                )}
                 <div className="listing-card-strip">
                   <div className="listing-strip-kitchen" title={listing.restaurantName}>
                     <Store size={14} strokeWidth={2} aria-hidden="true" />
@@ -414,18 +504,22 @@ export function NearbyDiscoveryPage() {
 
                 <div className="listing-card-body">
                   <div className="form-stack" style={{ gap: '14px' }}>
-                    {listing.photoData && <img loading="lazy" src={listing.photoData} alt={listing.foodName}
-                      style={{ width: '100%', height: 160, objectFit: 'cover', borderRadius: 12 }} />}
                     <h2 className="listing-food-name">{listing.foodName}</h2>
 
-                    {listing.originalPriceInr && <span><s>{formatInr(listing.originalPriceInr)}</s> ·
-                      <strong> {((1 - listing.discountedPriceInr / listing.originalPriceInr) * 100).toFixed(1)}% off</strong></span>}
-                    <small>{listing.preparedAt && <>Prepared {formatIstDateTime(listing.preparedAt)} · </>}
-                      Seller-declared safe until {formatIstDateTime(listing.safeTill)}</small>
+                    <small>
+                      {listing.preparedAt && <>Prepared {formatIstDateTime(listing.preparedAt)} · </>}
+                      Seller-declared safe until {formatIstDateTime(listing.safeTill)}
+                    </small>
                     <div className="listing-price-row">
                       <span className="listing-price">
                         {formatInr(listing.discountedPriceInr)}{' '}
                         <span className="listing-price-unit">/ serving</span>
+                        {listing.originalPriceInr && (
+                          <span className="savings">
+                            <s>{formatInr(listing.originalPriceInr)}</s>
+                            {Number(((1 - listing.discountedPriceInr / listing.originalPriceInr) * 100).toFixed(1))}% off
+                          </span>
+                        )}
                       </span>
                       <span className={`servings-badge${isUnavailable ? ' status-neutral' : ''}`}>
                         {isSoldOut ? 'Sold out' : isExpired ? 'Window ended' : `${listing.remainingServings} left`}
@@ -444,19 +538,19 @@ export function NearbyDiscoveryPage() {
                       </div>
 
                       <div className="schedule-line">
-                        <span className="schedule-label">Sell until</span>
+                        <span className="schedule-label">Reserve by</span>
                         <span className="urgency-chip">
                           <Timer size={13} strokeWidth={2.2} aria-hidden="true" />
-                          <span>{formatIstDateTime(listing.sellUntil)}</span>
+                          <span>
+                            {formatIstDateTime(listing.sellUntil)} · {timeLeft(listing.sellUntil, nowMs)}
+                          </span>
                         </span>
                       </div>
                     </div>
                   </div>
 
                   {isUnavailable ? (
-                    <div className="role-notice">
-                      {isSoldOut ? 'All servings reserved' : 'Sell window ended'}
-                    </div>
+                    <div className="role-notice">{isSoldOut ? 'All servings reserved' : 'Sell window ended'}</div>
                   ) : !user ? (
                     <div className="reserve-bar">
                       <Link to="/login" className="btn btn-secondary btn-full">

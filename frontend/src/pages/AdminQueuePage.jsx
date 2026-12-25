@@ -11,12 +11,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, ApiClientError } from '../api/client';
-import type { NgoProfileResponse, VerificationStatus } from '../types/api';
 import { formatApiError, formatIstDateTime, formatLocalTimeShort } from '../utils/format';
 
-const STATUS_TABS: VerificationStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
+const STATUS_TABS = ['PENDING', 'APPROVED', 'REJECTED'];
 
-function statusBadgeClass(status: VerificationStatus): string {
+function statusBadgeClass(status) {
   switch (status) {
     case 'APPROVED':
       return 'status-pill status-approved';
@@ -29,33 +28,33 @@ function statusBadgeClass(status: VerificationStatus): string {
 }
 
 export function AdminQueuePage() {
-  const [statusFilter, setStatusFilter] = useState<VerificationStatus>('PENDING');
-  const [ngos, setNgos] = useState<NgoProfileResponse[]>([]);
-  const [counts, setCounts] = useState<Record<VerificationStatus, number>>({
+  const [term, setTerm] = useState('');
+  const [impact, setImpact] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('PENDING');
+  const [ngos, setNgos] = useState([]);
+  const [counts, setCounts] = useState({
     PENDING: 0,
     APPROVED: 0,
     REJECTED: 0,
   });
   const [countsReady, setCountsReady] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [banner, setBanner] = useState<string | null>(null);
-  const [reviewingUserId, setReviewingUserId] = useState<number | null>(null);
+  const [error, setError] = useState(null);
+  const [banner, setBanner] = useState(null);
+  const [reviewingUserId, setReviewingUserId] = useState(null);
   const fetchQueueRequestIdRef = useRef(0);
   const reviewingRef = useRef(false);
 
-  const fetchQueue = useCallback(async (targetStatus: VerificationStatus) => {
+  const fetchQueue = useCallback(async (targetStatus) => {
     const requestId = ++fetchQueueRequestIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
-      const [filtered, allProfiles] = await Promise.all([
-        api.getAdminNgos(targetStatus),
-        api.getAdminNgos(),
-      ]);
+      const [allProfiles, totals] = await Promise.all([api.getAdminNgos(), api.impact().catch(() => null)]);
       if (fetchQueueRequestIdRef.current !== requestId) return;
-      setNgos(filtered);
-      const nextCounts: Record<VerificationStatus, number> = {
+      setNgos(allProfiles.filter((n) => n.verificationStatus === targetStatus));
+      setImpact(totals);
+      const nextCounts = {
         PENDING: 0,
         APPROVED: 0,
         REJECTED: 0,
@@ -80,8 +79,15 @@ export function AdminQueuePage() {
     void fetchQueue(statusFilter);
   }, [statusFilter, fetchQueue]);
 
-  async function handleReview(profile: NgoProfileResponse, decision: 'APPROVED' | 'REJECTED') {
+  async function handleReview(profile, decision) {
     if (reviewingRef.current) return;
+    if (
+      !window.confirm(
+        `${decision === 'APPROVED' ? 'Approve' : 'Reject'} registration ${profile.registrationNumber} for ${profile.contactName}?`,
+      )
+    ) {
+      return;
+    }
     reviewingRef.current = true;
     setError(null);
     setBanner(null);
@@ -103,11 +109,16 @@ export function AdminQueuePage() {
     }
   }
 
+  const results = ngos.filter((n) =>
+    [n.contactName, n.contactEmail, n.registrationNumber, n.address, n.contactPhone].some((value) =>
+      value.toLowerCase().includes(term.trim().toLowerCase()),
+    ),
+  );
   return (
     <div>
       <div className="dashboard-header-row">
         <div className="page-header">
-          <h1 className="page-title">Admin verification queue</h1>
+          <h1 className="page-title">NGO verification</h1>
           <p className="page-subtitle">
             Review NGO registrations, verify pickup hours and capacity, and approve organizations into dispatch.
           </p>
@@ -188,6 +199,29 @@ export function AdminQueuePage() {
         </div>
       )}
 
+      {impact && (
+        <div className="impact">
+          <span>
+            <b>{impact.kitchens}</b> registered kitchens
+          </span>
+          <span>
+            <b>{impact.sold}</b> servings sold &amp; collected
+          </span>
+          <span>
+            <b>{impact.donated}</b> servings donated &amp; collected
+          </span>
+        </div>
+      )}
+      <label className="queue-search">
+        Search registrations
+        <input
+          type="search"
+          className="input"
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+          placeholder="Contact, address or registration number"
+        />
+      </label>
       {isLoading ? (
         <div className="dashboard-stack" aria-busy="true" aria-label="Loading NGO profiles">
           {[1, 2].map((idx) => (
@@ -212,7 +246,8 @@ export function AdminQueuePage() {
         </div>
       ) : (
         <div className="dashboard-stack">
-          {ngos.map((profile) => (
+          {!results.length && <p className="quiet">No matching registration. Try another name or number.</p>}
+          {results.map((profile) => (
             <article key={profile.userId} className="card dashboard-card">
               <div className="card-top-row">
                 <div className="card-title-group">
@@ -263,14 +298,24 @@ export function AdminQueuePage() {
                 <div className="kv-item">
                   <span className="kv-label">Email</span>
                   <span className="kv-value">
-                    <Mail size={13} strokeWidth={2} style={{ verticalAlign: 'middle', marginRight: '5px' }} aria-hidden="true" />
+                    <Mail
+                      size={13}
+                      strokeWidth={2}
+                      style={{ verticalAlign: 'middle', marginRight: '5px' }}
+                      aria-hidden="true"
+                    />
                     {profile.contactEmail}
                   </span>
                 </div>
                 <div className="kv-item">
                   <span className="kv-label">Phone</span>
                   <span className="kv-value">
-                    <Phone size={13} strokeWidth={2} style={{ verticalAlign: 'middle', marginRight: '5px' }} aria-hidden="true" />
+                    <Phone
+                      size={13}
+                      strokeWidth={2}
+                      style={{ verticalAlign: 'middle', marginRight: '5px' }}
+                      aria-hidden="true"
+                    />
                     {profile.contactPhone}
                   </span>
                 </div>

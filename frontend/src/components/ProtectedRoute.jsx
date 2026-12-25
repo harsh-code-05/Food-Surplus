@@ -1,14 +1,7 @@
-import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { getHomeRouteForRole, useAuth } from '../context/AuthContext';
-import type { UserRole } from '../types/api';
 
-interface ProtectedRouteProps {
-  allowedRoles: UserRole[];
-  children: ReactNode;
-}
-
-export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) {
+export function ProtectedRoute({ allowedRoles, children }) {
   const { user, isLoading } = useAuth();
 
   if (isLoading) {

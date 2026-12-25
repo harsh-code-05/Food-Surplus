@@ -1,10 +1,4 @@
-import type { FoodType } from '../types/api';
-
-interface DietBadgeProps {
-  foodType: FoodType;
-}
-
-export function DietBadge({ foodType }: DietBadgeProps) {
+export function DietBadge({ foodType }) {
   const isNonVeg = foodType === 'NON_VEG';
   const label = isNonVeg ? 'Non-Veg' : 'Veg';
 

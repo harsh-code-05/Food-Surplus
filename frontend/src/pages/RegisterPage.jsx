@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowRight,
   Building2,
@@ -18,17 +18,8 @@ import { ApiClientError } from '../api/client';
 import { AuthSplitLayout } from '../components/AuthSplitLayout';
 import { GoogleSignInSection } from '../components/GoogleSignInSection';
 import { getHomeRouteForRole, useAuth } from '../context/AuthContext';
-import type { PublicRegisterRole } from '../types/api';
 
-const ROLE_OPTIONS: {
-  value: PublicRegisterRole;
-  label: string;
-  hint: string;
-  nameLabel: string;
-  namePlaceholder: string;
-  icon: typeof ShoppingBag;
-  inputIcon: typeof User;
-}[] = [
+const ROLE_OPTIONS = [
   {
     value: 'CUSTOMER',
     label: 'Customer',
@@ -62,20 +53,20 @@ export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
 
-  const [role, setRole] = useState<PublicRegisterRole>('CUSTOMER');
+  const [role, setRole] = useState('CUSTOMER');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
 
   const selectedRoleConfig = ROLE_OPTIONS.find((item) => item.value === role) ?? ROLE_OPTIONS[0];
   const NameInputIcon = selectedRoleConfig.inputIcon;
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event) {
     event.preventDefault();
     if (submittingRef.current) return;
     submittingRef.current = true;

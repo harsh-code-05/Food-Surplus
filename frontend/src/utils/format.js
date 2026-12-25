@@ -27,30 +27,30 @@ const IST_HM_24_FORMAT = new Intl.DateTimeFormat('en-GB', {
   hour12: false,
 });
 
-export function formatInr(amount: number): string {
+export function formatInr(amount) {
   return `₹${amount}`;
 }
 
-export function formatDistanceKm(distanceKm: number): string {
+export function formatDistanceKm(distanceKm) {
   return `${distanceKm.toFixed(1)} km away`;
 }
 
-export function formatIstTime(iso: string): string {
+export function formatIstTime(iso) {
   return IST_TIME_FORMAT.format(new Date(iso));
 }
 
-export function formatIstDateTime(iso: string): string {
+export function formatIstDateTime(iso) {
   const date = new Date(iso);
   return `${IST_DATE_FORMAT.format(date)}, ${IST_TIME_FORMAT.format(date)} IST`;
 }
 
-export function formatIstPickupWindow(startIso: string, endIso: string): string {
+export function formatIstPickupWindow(startIso, endIso) {
   const startDate = new Date(startIso);
   const endDate = new Date(endIso);
   return `${IST_DATE_FORMAT.format(startDate)}, ${IST_TIME_FORMAT.format(startDate)} – ${IST_TIME_FORMAT.format(endDate)} IST`;
 }
 
-export function formatLocalTimeShort(timeStr: string): string {
+export function formatLocalTimeShort(timeStr) {
   const [hourStr = '00', minStr = '00'] = timeStr.split(':');
   const hour = Number(hourStr);
   const minute = Number(minStr);
@@ -59,18 +59,12 @@ export function formatLocalTimeShort(timeStr: string): string {
   return `${hour12}:${String(minute).padStart(2, '0')} ${period}`;
 }
 
-export function toIstIsoString(dateYmd: string, timeHm: string): string {
+export function toIstIsoString(dateYmd, timeHm) {
   const normalizedTime = timeHm.length === 5 ? `${timeHm}:00` : timeHm;
   return `${dateYmd}T${normalizedTime}+05:30`;
 }
 
-export function getDefaultListingIstSchedule(): {
-  pickupDate: string;
-  pickupStart: string;
-  sellUntil: string;
-  pickupEnd: string;
-  safeTill: string;
-} {
+export function getDefaultListingIstSchedule() {
   const now = new Date();
   const [hourStr, minStr] = IST_HM_24_FORMAT.format(now).split(':');
   const currentMinutes = Number(hourStr) * 60 + Number(minStr);
@@ -101,7 +95,7 @@ export function getDefaultListingIstSchedule(): {
   };
 }
 
-export function formatCountdown(expiresAtIso: string, nowMs: number): { label: string; isExpired: boolean } {
+export function formatCountdown(expiresAtIso, nowMs) {
   const remainingSec = Math.floor((new Date(expiresAtIso).getTime() - nowMs) / 1000);
   if (remainingSec <= 0) {
     return { label: 'Expired', isExpired: true };
@@ -121,13 +115,13 @@ export function formatCountdown(expiresAtIso: string, nowMs: number): { label: s
   };
 }
 
-function minutesToHm(totalMinutes: number): string {
+function minutesToHm(totalMinutes) {
   const h = Math.floor(totalMinutes / 60);
   const m = totalMinutes % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export function formatApiError(err: unknown, fallback: string): string {
+export function formatApiError(err, fallback) {
   if (err instanceof ApiClientError) {
     if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
       const details = Object.entries(err.fieldErrors)

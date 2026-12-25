@@ -1,25 +1,19 @@
-export interface LocationSelection {
-  latitude: number;
-  longitude: number;
-  label: string;
-}
-
 export const CUSTOMER_LOCATION_STORAGE_KEY = 'food_surplus_customer_location';
 const LAST_LOCATION_STORAGE_KEY = 'food_surplus_last_location';
 
-export const DEFAULT_INDIA_LOCATION: LocationSelection = {
+export const DEFAULT_INDIA_LOCATION = {
   latitude: 20.5937,
   longitude: 78.9629,
   label: 'India (search area, use GPS, or drop pin)',
 };
 
-export const HIGH_ACCURACY_GEO_OPTIONS: PositionOptions = {
+export const HIGH_ACCURACY_GEO_OPTIONS = {
   enableHighAccuracy: true,
   timeout: 10000,
   maximumAge: 0,
 };
 
-export function formatCoarseLocationNotice(accuracyMeters: number | null | undefined): string | null {
+export function formatCoarseLocationNotice(accuracyMeters) {
   if (typeof accuracyMeters !== 'number' || !Number.isFinite(accuracyMeters) || accuracyMeters <= 1000) {
     return null;
   }
@@ -27,7 +21,7 @@ export function formatCoarseLocationNotice(accuracyMeters: number | null | undef
   return `Approximate location (±${approxKm} km) detected by your browser. Search your exact area above for precise distance results.`;
 }
 
-export function isValidLocationCoords(lat: unknown, lng: unknown): boolean {
+export function isValidLocationCoords(lat, lng) {
   if (typeof lat !== 'number' || typeof lng !== 'number') {
     return false;
   }
@@ -44,26 +38,26 @@ export function isValidLocationCoords(lat: unknown, lng: unknown): boolean {
   return true;
 }
 
-export function isDefaultIndiaLocation(loc: Pick<LocationSelection, 'latitude' | 'longitude'>): boolean {
+export function isDefaultIndiaLocation(loc) {
   return (
     Math.abs(loc.latitude - DEFAULT_INDIA_LOCATION.latitude) < 1e-4 &&
     Math.abs(loc.longitude - DEFAULT_INDIA_LOCATION.longitude) < 1e-4
   );
 }
 
-export function getInitialLocation(storageKey: string = LAST_LOCATION_STORAGE_KEY): LocationSelection {
+export function getInitialLocation(storageKey = LAST_LOCATION_STORAGE_KEY) {
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return DEFAULT_INDIA_LOCATION;
-    const parsed = JSON.parse(raw) as Partial<LocationSelection>;
+    const parsed = JSON.parse(raw);
     if (
       isValidLocationCoords(parsed.latitude, parsed.longitude) &&
       typeof parsed.label === 'string' &&
       parsed.label.trim().length > 0
     ) {
       return {
-        latitude: parsed.latitude as number,
-        longitude: parsed.longitude as number,
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
         label: parsed.label.trim(),
       };
     }
@@ -73,10 +67,7 @@ export function getInitialLocation(storageKey: string = LAST_LOCATION_STORAGE_KE
   return DEFAULT_INDIA_LOCATION;
 }
 
-export function saveLastLocation(
-  loc: LocationSelection,
-  storageKey: string = LAST_LOCATION_STORAGE_KEY,
-): void {
+export function saveLastLocation(loc, storageKey = LAST_LOCATION_STORAGE_KEY) {
   if (!isValidLocationCoords(loc.latitude, loc.longitude)) {
     return;
   }
